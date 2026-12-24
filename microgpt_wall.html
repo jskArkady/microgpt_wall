@@ -1,0 +1,2672 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>microGPT | Neural Reality Wall</title>
+    <style>
+        /* Every size is a multiple of --u: 1 up to a 1920 × 1080 window, 2 at 3840 × 2160, never below 1. */
+        :root {
+            color-scheme: dark;
+            --u: 1;
+            /* Colors of the dark view (Graphite). The canvases read these same variables. */
+            --base: #090b0f;
+            --panel: #191c23;
+            --well: #21252d;
+            --zero: #2b3039;
+            --line: #363c48;
+            --grid: #2b303a;
+            --outline: #525b6a;
+            --edge: #737c8b;
+            --bar: #92969d;
+            --muted: #aab2bf;
+            --ink: #eff1f5;
+            --strong: #f8f9fb;
+            --read: #343b48;
+            --accent: #d0e84a;
+            --on-accent: #14170a;
+            --positive: #3a92f5;
+            --negative: #ec7630;
+            --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+            --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+        }
+
+        /* The light view (Paper), for bright rooms and projectors. */
+        :root[data-theme="paper"] {
+            color-scheme: light;
+            --base: #dde3ea;
+            --panel: #ffffff;
+            --well: #edf0f4;
+            --zero: #e6eaef;
+            --line: #bfc8d3;
+            --grid: #dfe4ea;
+            --outline: #98a2b0;
+            --edge: #6c7685;
+            --bar: #7c838d;
+            --muted: #4d5663;
+            --ink: #14191f;
+            --strong: #18202b;
+            --read: #dfe5ec;
+            --accent: #5a0fa0;
+            --on-accent: #ffffff;
+            --positive: #1769dc;
+            --negative: #d24a0c;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        html,
+        body {
+            width: 100%;
+            min-height: 100%;
+            margin: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--base);
+            color: var(--ink);
+            font: calc(var(--u) * 13px) var(--sans);
+        }
+
+        .topbar,
+        .controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: calc(var(--u) * 8px) calc(var(--u) * 18px);
+            padding: 0 calc(var(--u) * 20px);
+        }
+
+        .topbar {
+            min-height: calc(var(--u) * 54px);
+            padding: calc(var(--u) * 8px) calc(var(--u) * 20px);
+        }
+
+        .controls {
+            min-height: calc(var(--u) * 50px);
+            gap: calc(var(--u) * 10px);
+            padding-bottom: calc(var(--u) * 8px);
+        }
+
+        .controls form {
+            display: flex;
+            align-items: center;
+            gap: calc(var(--u) * 10px);
+        }
+
+        h1 {
+            margin: 0;
+            font-size: calc(var(--u) * 22px);
+            font-weight: 650;
+            white-space: nowrap;
+        }
+
+        .subtitle {
+            color: var(--muted);
+        }
+
+        .readout {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: calc(var(--u) * 8px) calc(var(--u) * 18px);
+        }
+
+        .status {
+            padding: calc(var(--u) * 4px) calc(var(--u) * 9px);
+            border: calc(var(--u) * 1px) solid var(--line);
+            border-radius: calc(var(--u) * 4px);
+            color: var(--muted);
+            font-size: calc(var(--u) * 12px);
+        }
+
+        .unmeasured .status {
+            border: calc(var(--u) * 1px) dashed var(--ink);
+            color: var(--ink);
+        }
+
+        .stat {
+            color: var(--muted);
+            white-space: nowrap;
+        }
+
+        .stat b {
+            display: inline-block;
+            margin-right: calc(var(--u) * 5px);
+            color: var(--ink);
+            font-size: calc(var(--u) * 17px);
+            font-weight: 600;
+        }
+
+        #stat-loss {
+            min-width: calc(var(--u) * 114px);
+            text-align: right;
+        }
+
+        button,
+        .file-button,
+        input[type="text"] {
+            padding: calc(var(--u) * 7px) calc(var(--u) * 12px);
+            border: calc(var(--u) * 1px) solid var(--line);
+            border-radius: calc(var(--u) * 5px);
+            background: var(--panel);
+            color: var(--ink);
+            font: calc(var(--u) * 13px) var(--sans);
+            white-space: nowrap;
+        }
+
+        ::placeholder {
+            color: var(--muted);
+            opacity: 1;
+        }
+
+        input[type="text"] {
+            width: calc(var(--u) * 150px);
+            border-color: var(--edge);
+            background: var(--base);
+            font-family: var(--mono);
+        }
+
+        button,
+        .file-button {
+            position: relative;
+            cursor: pointer;
+        }
+
+        button:hover:enabled,
+        .file-button:hover {
+            border-color: var(--ink);
+        }
+
+        button:disabled,
+        button[aria-disabled="true"],
+        .file-button:has(input:disabled) {
+            border-color: var(--line);
+            color: var(--edge);
+            cursor: default;
+        }
+
+        .file-button input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        canvas:focus-visible,
+        .timeline:focus-visible,
+        .file-button:focus-within {
+            outline: calc(var(--u) * 2px) solid var(--ink);
+            outline-offset: calc(var(--u) * 2px);
+        }
+
+        canvas:focus-visible {
+            outline-offset: calc(var(--u) * -3px);
+        }
+
+        .timeline {
+            flex: 1 1 calc(var(--u) * 420px);
+            min-width: 0;
+            display: flex;
+            gap: calc(var(--u) * 5px);
+            padding: calc(var(--u) * 4px) 0;
+            border-radius: calc(var(--u) * 3px);
+            cursor: pointer;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .timeline[aria-disabled="true"] {
+            cursor: default;
+            opacity: .45;
+        }
+
+        [data-theme="paper"] .timeline[aria-disabled="true"] {
+            opacity: .65;
+        }
+
+        .timeline span {
+            flex: 11 1 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: calc(var(--u) * 4px);
+            color: var(--muted);
+            font-size: calc(var(--u) * 11px);
+            white-space: nowrap;
+        }
+
+        .timeline .letter {
+            font-family: var(--mono);
+        }
+
+        .timeline .whole {
+            flex: 0 0 calc(var(--u) * 54px);
+        }
+
+        .timeline .now {
+            color: var(--accent);
+        }
+
+        .timeline i {
+            height: calc(var(--u) * 7px);
+            border-radius: calc(var(--u) * 2px);
+            background: linear-gradient(var(--fill, var(--edge)) 0 0) 0 0 / var(--done, 0%) 100% no-repeat var(--line);
+        }
+
+        .timeline .now i {
+            --fill: var(--accent);
+        }
+
+        /* Steps, progress and errors share this one fixed slot, so no message can move the panels. */
+        .operation-status {
+            flex: 0 0 calc(var(--u) * 330px);
+            height: calc(var(--u) * 34px);
+            display: grid;
+            align-content: center;
+            overflow: hidden;
+            color: var(--muted);
+            line-height: 1.3;
+        }
+
+        .operation-status.notice {
+            color: var(--ink);
+        }
+
+        main {
+            flex: 1 1 0;
+            /* Keeps 27 letter rows readable; shorter windows scroll instead of cutting panels. */
+            min-height: calc(var(--u) * 836px);
+            padding: 0 calc(var(--u) * 16px) calc(var(--u) * 16px);
+            display: grid;
+            gap: calc(var(--u) * 12px);
+            grid-template-rows: repeat(2, minmax(0, 1fr));
+        }
+
+        .row {
+            min-height: 0;
+            display: grid;
+            gap: calc(var(--u) * 12px);
+            grid-template-columns: minmax(0, 1376fr) minmax(0, 500fr);
+        }
+
+        .row + .row {
+            grid-template-columns: minmax(0, 984fr) minmax(0, 480fr) minmax(0, 400fr);
+        }
+
+        .panel {
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border-radius: calc(var(--u) * 7px);
+            background: var(--panel);
+        }
+
+        .panel-head {
+            display: flex;
+            align-items: baseline;
+            gap: calc(var(--u) * 10px);
+            padding: calc(var(--u) * 10px) calc(var(--u) * 18px) calc(var(--u) * 4px);
+        }
+
+        .panel-head h2 {
+            margin: 0;
+            font-size: calc(var(--u) * 16px);
+            font-weight: 620;
+            white-space: nowrap;
+        }
+
+        .panel-head p {
+            flex: 1;
+            min-width: 0;
+            margin: 0;
+            overflow: hidden;
+            color: var(--muted);
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Shown on every panel whenever the numbers were not measured from a known model. */
+        .source {
+            display: none;
+            padding: calc(var(--u) * 1px) calc(var(--u) * 6px);
+            border: calc(var(--u) * 1px) dashed var(--ink);
+            border-radius: calc(var(--u) * 3px);
+            font-size: calc(var(--u) * 11px);
+            white-space: nowrap;
+        }
+
+        .unmeasured .source {
+            display: inline;
+        }
+
+        .unmeasured .panel-head {
+            flex-wrap: wrap;
+            row-gap: calc(var(--u) * 3px);
+        }
+
+        .unmeasured .panel-head p {
+            flex-basis: calc(var(--u) * 150px);
+        }
+
+        .tabs {
+            display: flex;
+            gap: calc(var(--u) * 4px);
+        }
+
+        .tabs button {
+            padding: calc(var(--u) * 2px) calc(var(--u) * 6px);
+            border: 0;
+            border-bottom: calc(var(--u) * 2px) solid transparent;
+            border-radius: 0;
+            background: none;
+            color: var(--muted);
+            font-size: calc(var(--u) * 12px);
+        }
+
+        /* Reserves the width of the longest label, so nothing moves when the text or its weight changes. */
+        [data-label]::after {
+            content: attr(data-label);
+            display: block;
+            height: 0;
+            overflow: hidden;
+            visibility: hidden;
+            white-space: pre;
+        }
+
+        .tabs [data-label]::after {
+            font-weight: 600;
+        }
+
+        .tabs button[aria-pressed="true"] {
+            border-color: var(--ink);
+            color: var(--ink);
+            font-weight: 600;
+        }
+
+        canvas {
+            width: 100%;
+            min-height: 0;
+            flex: 1 1 0;
+            display: block;
+        }
+
+        #tooltip,
+        #cursor {
+            position: fixed;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        #tooltip {
+            max-width: calc(var(--u) * 340px);
+            padding: calc(var(--u) * 7px) calc(var(--u) * 10px);
+            border: calc(var(--u) * 1px) solid var(--edge);
+            border-radius: calc(var(--u) * 5px);
+            background: var(--base);
+            color: var(--muted);
+            font-size: calc(var(--u) * 12px);
+            line-height: 1.4;
+        }
+
+        #tooltip b {
+            display: block;
+            color: var(--ink);
+            font-size: calc(var(--u) * 14px);
+            font-weight: 600;
+        }
+
+        #cursor {
+            border: calc(var(--u) * 2px) solid var(--ink);
+            border-radius: calc(var(--u) * 2px);
+        }
+
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        /* Set by updateUnit from the width in design units: media queries would miss a zoomed 4K window. */
+        .medium .subtitle {
+            display: none;
+        }
+
+        .compact .topbar,
+        .compact .controls {
+            padding: calc(var(--u) * 10px) calc(var(--u) * 12px);
+        }
+
+        .compact .readout {
+            flex-basis: 100%;
+            justify-content: flex-start;
+        }
+
+        .compact .timeline,
+        .compact .operation-status {
+            flex-basis: 100%;
+        }
+
+        .compact main {
+            flex: none;
+            min-height: 0;
+            padding: 0 calc(var(--u) * 12px) calc(var(--u) * 12px);
+            display: block;
+        }
+
+        .compact .row {
+            margin-bottom: calc(var(--u) * 12px);
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .compact .panel {
+            height: calc(var(--u) * 480px);
+        }
+
+        .compact .panel.tall {
+            height: calc(var(--u) * 580px);
+        }
+
+        .compact .panel-head {
+            flex-wrap: wrap;
+        }
+
+        .compact .panel-head p {
+            flex-basis: calc(var(--u) * 150px);
+        }
+    </style>
+</head>
+
+<body>
+    <header class="topbar">
+        <h1>microGPT</h1>
+        <span class="subtitle">4,192 weights learning names in this page</span>
+        <div class="readout">
+            <span class="status" id="status" role="status">LOADING DEMO</span>
+            <span class="stat" data-stat><b id="stat-updates"></b><span id="stat-updates-label"></span></span>
+            <span class="stat" data-stat><b id="stat-average"></b><span id="stat-average-label"></span></span>
+            <span class="stat" data-stat><b id="stat-loss"></b><span id="stat-loss-label"></span></span>
+            <label class="file-button">Open snapshot
+                <input id="snapshot-file" type="file" accept="application/json,.json" aria-label="Open a microGPT snapshot JSON file">
+            </label>
+            <button id="export" type="button">Export JSON</button>
+            <button id="theme" type="button" data-label="Light view&#10;Dark view">Light view</button>
+        </div>
+    </header>
+    <div class="controls">
+        <form id="train-form" hidden>
+            <input id="name-input" name="name" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="name, e.g. emma" aria-label="Name to train on, letters a to z" required>
+            <button id="train-button" type="submit">Run one update</button>
+        </form>
+        <button id="train-many" type="button" data-label="Train 100 names" hidden>Train 100 names</button>
+        <button id="play" type="button" data-label="Pause">Play</button>
+        <button id="step-back" type="button" aria-label="One step back">◀</button>
+        <button id="step-forward" type="button" aria-label="One step forward">▶</button>
+        <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Replay position"></div>
+        <span class="operation-status" id="operation-status"></span>
+    </div>
+    <main>
+        <div class="row">
+            <section class="panel tall">
+                <div class="panel-head">
+                    <h2>Signal path</h2>
+                    <p id="signal-note"></p><span class="source" data-source></span>
+                </div><canvas id="signal" tabindex="0" role="application" aria-describedby="canvas-help"></canvas>
+            </section>
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>Attention</h2>
+                    <p>before the update, letter by letter</p><span class="source" data-source></span>
+                </div><canvas id="attention" tabindex="0" role="application" aria-describedby="canvas-help"></canvas>
+            </section>
+        </div>
+        <div class="row">
+            <section class="panel tall">
+                <div class="panel-head">
+                    <h2>Weights</h2>
+                    <p id="weights-note"></p><span class="source" data-source></span>
+                    <div class="tabs" role="group" aria-label="What the weight cells show">
+                        <button type="button" data-weight-mode="weight" data-label="Weight + movers">Weight + movers</button>
+                        <button type="button" data-weight-mode="update" data-label="Update">Update</button>
+                        <button type="button" data-weight-mode="gradient" data-label="Gradient">Gradient</button>
+                    </div>
+                </div><canvas id="weights" tabindex="0" role="application" aria-describedby="canvas-help"></canvas>
+            </section>
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>Learning</h2>
+                    <p>loss per update</p><span class="source" data-source></span>
+                </div><canvas id="learning" tabindex="0" role="application" aria-describedby="canvas-help"></canvas>
+            </section>
+            <section class="panel">
+                <div class="panel-head">
+                    <h2>Prediction</h2>
+                    <p id="prediction-note"></p><span class="source" data-source></span>
+                </div><canvas id="prediction" tabindex="0" role="application" aria-describedby="canvas-help"></canvas>
+            </section>
+        </div>
+    </main>
+    <div id="cursor" hidden></div>
+    <div id="tooltip" hidden><b id="tooltip-value"></b><span id="tooltip-detail"></span></div>
+    <p class="visually-hidden" id="canvas-help">Use the arrow keys to read values one at a time. Home and End jump to the first and last group.</p>
+    <p class="visually-hidden" id="value-readout" role="status"></p>
+    <p class="visually-hidden" id="training-message" role="status"></p>
+    <p class="visually-hidden" id="prediction-readout" role="status"></p>
+    <script>
+        // Sign is blue (+) or orange (−), size is strength of color, and the accent only ever marks the current position.
+        const colors = {};
+        const panels = ["signal", "attention", "weights", "learning", "prediction"];
+        function demoVector(length, phase = 0, scale = 1) {
+            return Array.from({ length }, (_, index) => Math.sin(index * 0.73 + phase) * scale);
+        }
+        function demoMatrix(rows, columns, phase, scale) {
+            return Array.from({ length: rows }, (_, row) =>
+                Array.from({ length: columns }, (_, column) =>
+                    Math.sin((row + 1) * (column + 2) * 0.17 + phase) * scale
+                )
+            );
+        }
+        function snapshotProvenance(source, engine, model, capture) {
+            return {
+                format: "microgpt-wall-snapshot",
+                version: 1,
+                source,
+                engine,
+                model,
+                capture
+            };
+        }
+        function createDemoPayload() {
+            const shapes = {
+                wte: [27, 16], wpe: [16, 16],
+                "layer0.attn_wq": [16, 16], "layer0.attn_wk": [16, 16], "layer0.attn_wv": [16, 16], "layer0.attn_wo": [16, 16],
+                "layer0.mlp_fc1": [64, 16], "layer0.mlp_fc2": [16, 64], lm_head: [27, 16]
+            };
+            const names = Object.keys(shapes);
+            const matrices = (phase, scale) => Object.fromEntries(names.map((name, index) =>
+                [name, demoMatrix(...shapes[name], phase + index * 0.8, scale)]
+            ));
+            const before = matrices(0.1, 0.3), gradient = matrices(1.3, 0.1), change = matrices(0.5, 0.01);
+            names.forEach(name => { change[name] = change[name].map((row, r) => row.map((value, c) => value * Math.sin(r * 0.9 + c * 0.4))); });
+            const after = Object.fromEntries(names.map(name =>
+                [name, before[name].map((row, r) => row.map((value, c) => value + change[name][r][c]))]
+            ));
+            const size = matrix => Math.sqrt(matrix.flat().reduce((sum, value) => sum + value * value, 0) / matrix.flat().length);
+            const softmax = values => {
+                const powers = values.map(Math.exp), total = powers.reduce((sum, value) => sum + value, 0);
+                return powers.map(value => value / total);
+            };
+            const ids = [26, ..."sample"].map(item => typeof item === "number" ? item : item.charCodeAt(0) - 97);
+            const tokens = ids.map((token_id, position) => {
+                const phase = position * 0.9;
+                const logits = demoVector(27, phase, 1.4), probabilities = softmax(logits);
+                const target_id = ids[position + 1] ?? 26;
+                const stage_values = [0.2, 0.6, 1.1, 1.7, 2.1, 2.8].map((start, index) => index === 4
+                    ? demoVector(64, start + phase, 0.9).map(value => Math.max(0, value))
+                    : demoVector(16, start + phase, 0.8)
+                );
+                return {
+                    position, token_id, target_id,
+                    predicted_id: probabilities.indexOf(Math.max(...probabilities)),
+                    confidence: Math.max(...probabilities),
+                    target_probability: probabilities[target_id],
+                    stage_values,
+                    stage_gradients: stage_values.map((stage, index) => demoVector(stage.length, index * 0.4 + phase, 0.02)),
+                    qkv_values: [{ q: demoVector(16, 0.1 + phase), k: demoVector(16, 0.8 + phase), v: demoVector(16, 1.6 + phase) }],
+                    attention_probabilities: [Array.from({ length: 4 }, (_, head) => softmax(demoVector(position + 1, head * 1.4 + phase, 1.2)))],
+                    logits, probabilities
+                };
+            });
+            return {
+                status: "demo",
+                provenance: snapshotProvenance(
+                    "synthetic-demo",
+                    "generated-sample-data",
+                    null,
+                    {
+                        type: "illustrative",
+                        token_count: tokens.length,
+                        stages: ["activations", "qkv", "attention", "weights"],
+                        included: ["generated example values"],
+                        omitted: ["model execution", "training update", "measured parameters and gradients"]
+                    }
+                ),
+                token_chars: [..."abcdefghijklmnopqrstuvwxyz"],
+                input_text: "sample",
+                tensors: { before, after, gradient },
+                snapshot: {
+                    step: 0,
+                    loss: 2.18423,
+                    tokens,
+                    last: tokens.at(-1),
+                    next_probabilities: softmax(demoVector(27, 5.7, 1.4)),
+                    surfaces: {},
+                    group_stats: Object.fromEntries(names.map(name =>
+                        [name, { gradient: { rms: size(gradient[name]) }, delta: { rms: size(change[name]) } }]
+                    ))
+                },
+                history: [],
+                events: []
+            };
+        }
+        let payload = createDemoPayload();
+        let statusOverride = null;
+
+        const sourceLabels = {
+            "synthetic-demo": "SAMPLE DEMO · SYNTHETIC DATA",
+            "browser-training": "LOCAL MODEL · BROWSER PORT",
+            "python-training": "PYTHON MODEL SNAPSHOT"
+        };
+
+        function describeProvenance(data, imported = false) {
+            const labelText = sourceLabels[data.provenance?.source];
+            if (!labelText) return "IMPORTED SNAPSHOT · SOURCE UNKNOWN";
+            return imported ? `IMPORTED · ${labelText}` : labelText;
+        }
+
+        function describePanelSource(data) {
+            return {
+                "synthetic-demo": "SYNTHETIC SAMPLE", "browser-training": "BROWSER MODEL", "python-training": "PYTHON MODEL"
+            }[data.provenance?.source] ?? "SOURCE UNKNOWN";
+        }
+
+        function describePrediction(data) {
+            if (data.provenance?.source === "synthetic-demo") return "Synthetic sample, not a trained model.";
+            const prediction = data.next_prediction;
+            if (!prediction) return data.input_text ? `Recorded update on ${data.input_text}.` : "";
+            const top = prediction.top.slice(0, 3)
+                .map(item => `${item.token === "BOS" ? "end" : item.token} ${(item.probability * 100).toFixed(1)}%`)
+                .join(", ");
+            return `After ${data.input_text}, the updated model expects: ${top}.`;
+        }
+
+        function tokenText(data, tokenId) {
+            if (tokenId === undefined || tokenId === null) return "n/a";
+            return data.token_chars?.[tokenId] ?? (tokenId === data.token_chars?.length ? "BOS" : String(tokenId));
+        }
+
+        const tokenChars = "abcdefghijklmnopqrstuvwxyz".split("");
+        const bos = tokenChars.length;
+        const blockSize = 16;
+        const embeddingSize = 16;
+        const headCount = 4;
+        const headSize = embeddingSize / headCount;
+        const beta1 = 0.85;
+        const beta2 = 0.99;
+        const learningRate = 0.01;
+        let trainingStep = 0;
+        let browserModel = null;
+        let browserMoments = null;
+
+        class Scalar {
+            constructor(data, children = [], localGradients = []) {
+                this.data = data;
+                this.grad = 0;
+                this.children = children;
+                this.localGradients = localGradients;
+            }
+
+            add(other) {
+                other = other instanceof Scalar ? other : new Scalar(other);
+                return new Scalar(this.data + other.data, [this, other], [1, 1]);
+            }
+
+            mul(other) {
+                other = other instanceof Scalar ? other : new Scalar(other);
+                return new Scalar(this.data * other.data, [this, other], [other.data, this.data]);
+            }
+
+            pow(power) {
+                return new Scalar(this.data ** power, [this], [power * this.data ** (power - 1)]);
+            }
+
+            log() {
+                return new Scalar(Math.log(this.data), [this], [1 / this.data]);
+            }
+
+            exp() {
+                const result = Math.exp(this.data);
+                return new Scalar(result, [this], [result]);
+            }
+
+            relu() {
+                return new Scalar(Math.max(0, this.data), [this], [Number(this.data > 0)]);
+            }
+        }
+
+        function backward(loss) {
+            const order = [];
+            const visited = new Set();
+            function visit(value) {
+                if (visited.has(value)) return;
+                visited.add(value);
+                value.children.forEach(visit);
+                order.push(value);
+            }
+            visit(loss);
+            loss.grad = 1;
+            for (let index = order.length - 1; index >= 0; index--) {
+                const value = order[index];
+                value.children.forEach((child, childIndex) => {
+                    child.grad += value.localGradients[childIndex] * value.grad;
+                });
+            }
+        }
+
+        function seededRandom(seed) {
+            let state = seed >>> 0;
+            return () => {
+                state ^= state << 13;
+                state ^= state >>> 17;
+                state ^= state << 5;
+                return (state >>> 0) / 4294967296;
+            };
+        }
+
+        function initializeBrowserModel() {
+            const random = seededRandom(42);
+            let spare = null;
+            function gaussian() {
+                if (spare !== null) {
+                    const value = spare;
+                    spare = null;
+                    return value;
+                }
+                const first = Math.max(random(), Number.EPSILON);
+                const second = random();
+                const magnitude = Math.sqrt(-2 * Math.log(first)) * 0.08;
+                spare = magnitude * Math.sin(2 * Math.PI * second);
+                return magnitude * Math.cos(2 * Math.PI * second);
+            }
+            function matrix(rows, columns) {
+                return Array.from({ length: rows }, () =>
+                    Array.from({ length: columns }, () => new Scalar(gaussian()))
+                );
+            }
+            const weights = {
+                wte: matrix(tokenChars.length + 1, embeddingSize),
+                wpe: matrix(blockSize, embeddingSize),
+                "layer0.attn_wq": matrix(embeddingSize, embeddingSize),
+                "layer0.attn_wk": matrix(embeddingSize, embeddingSize),
+                "layer0.attn_wv": matrix(embeddingSize, embeddingSize),
+                "layer0.attn_wo": matrix(embeddingSize, embeddingSize),
+                "layer0.mlp_fc1": matrix(embeddingSize * 4, embeddingSize),
+                "layer0.mlp_fc2": matrix(embeddingSize, embeddingSize * 4),
+                lm_head: matrix(tokenChars.length + 1, embeddingSize)
+            };
+            const params = Object.values(weights).flat(2);
+            return { weights, params };
+        }
+
+        function linear(values, weights) {
+            return weights.map(row => row.reduce(
+                (sum, weight, index) => sum.add(weight.mul(values[index])),
+                new Scalar(0)
+            ));
+        }
+
+        function softmax(logits) {
+            const maximum = Math.max(...logits.map(value => value.data));
+            const exponentials = logits.map(value => value.add(-maximum).exp());
+            const total = exponentials.reduce((sum, value) => sum.add(value), new Scalar(0));
+            return exponentials.map(value => value.mul(total.pow(-1)));
+        }
+
+        function rmsnorm(values) {
+            const meanSquare = values.reduce((sum, value) => sum.add(value.mul(value)), new Scalar(0))
+                .mul(1 / values.length);
+            const scale = meanSquare.add(1e-5).pow(-0.5);
+            return values.map(value => value.mul(scale));
+        }
+
+        function forward(tokenId, position, keys, values) {
+            const weights = browserModel.weights;
+            let x = rmsnorm(weights.wte[tokenId].map((value, index) =>
+                value.add(weights.wpe[position][index])
+            ));
+            const stages = [x];
+            const normalized = rmsnorm(x);
+            stages.push(normalized);
+            const query = linear(normalized, weights["layer0.attn_wq"]);
+            const key = linear(normalized, weights["layer0.attn_wk"]);
+            const value = linear(normalized, weights["layer0.attn_wv"]);
+            keys.push(key);
+            values.push(value);
+            const attended = [];
+            const attention = [];
+            for (let head = 0; head < headCount; head++) {
+                const start = head * headSize;
+                const queryHead = query.slice(start, start + headSize);
+                const logits = keys.map(keyVector => keyVector.slice(start, start + headSize)
+                    .reduce((sum, item, index) => sum.add(queryHead[index].mul(item)), new Scalar(0))
+                    .mul(1 / Math.sqrt(headSize)));
+                const probabilities = softmax(logits);
+                attention.push(probabilities);
+                for (let index = 0; index < headSize; index++) {
+                    attended.push(probabilities.reduce(
+                        (sum, probability, offset) =>
+                            sum.add(probability.mul(values[offset][start + index])),
+                        new Scalar(0)
+                    ));
+                }
+            }
+            x = linear(attended, weights["layer0.attn_wo"])
+                .map((item, index) => item.add(x[index]));
+            stages.push(x);
+            const residual = x;
+            x = rmsnorm(x);
+            stages.push(x);
+            x = linear(x, weights["layer0.mlp_fc1"]).map(item => item.relu());
+            stages.push(x);
+            x = linear(x, weights["layer0.mlp_fc2"])
+                .map((item, index) => item.add(residual[index]));
+            stages.push(x);
+            const logits = linear(x, weights.lm_head);
+            return {
+                logits,
+                stages,
+                qkv: { q: query, k: key, v: value },
+                attention
+            };
+        }
+
+        function plainVector(values, field = "data") {
+            return values.map(value => value[field]);
+        }
+
+        function blockMean(matrix, size = 8) {
+            const rowCount = Math.min(size, matrix.length);
+            const columnCount = Math.min(size, matrix[0].length);
+            return Array.from({ length: rowCount }, (_, row) =>
+                Array.from({ length: columnCount }, (_, column) => {
+                    const rowStart = Math.floor(row * matrix.length / rowCount);
+                    const rowEnd = Math.max(rowStart + 1, Math.floor((row + 1) * matrix.length / rowCount));
+                    const columnStart = Math.floor(column * matrix[0].length / columnCount);
+                    const columnEnd = Math.max(columnStart + 1, Math.floor((column + 1) * matrix[0].length / columnCount));
+                    let total = 0;
+                    let count = 0;
+                    for (let r = rowStart; r < rowEnd; r++) {
+                        for (let c = columnStart; c < columnEnd; c++) {
+                            total += matrix[r][c];
+                            count++;
+                        }
+                    }
+                    return total / count;
+                })
+            );
+        }
+
+        function rms(values) {
+            if (!values.length) return 0;
+            return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length);
+        }
+
+        // Weights before and after the latest update, with gradients. Kept beside the snapshot, not in it.
+        let browserTensors = null;
+        const trainingLog = [];
+
+        // Runs one complete update and returns its record. Nothing is drawn here: the page replays the record.
+        function trainInBrowser(rawName) {
+            const name = rawName.trim().toLowerCase();
+            if (!name) throw new Error("enter a non-empty name");
+            if (name.length > blockSize - 1) throw new Error("name must be at most 15 characters");
+            const unsupported = [...new Set([...name].filter(character => !tokenChars.includes(character)))];
+            if (unsupported.length) throw new Error(`unsupported characters: ${unsupported.map(character => `'${character}'`).join(", ")}`);
+            if (!browserModel) {
+                browserModel = initializeBrowserModel();
+                browserMoments = {
+                    first: browserModel.params.map(() => 0),
+                    second: browserModel.params.map(() => 0)
+                };
+            }
+
+            const tokens = [bos, ...[...name].map(character => tokenChars.indexOf(character)), bos];
+            const count = Math.min(blockSize, tokens.length - 1);
+            const keys = [], values = [], traces = [], losses = [];
+            for (let position = 0; position < count; position++) {
+                const tokenId = tokens[position];
+                const target = tokens[position + 1];
+                const result = forward(tokenId, position, keys, values);
+                const probabilities = softmax(result.logits);
+                const data = plainVector(probabilities);
+                const predicted = data.indexOf(Math.max(...data));
+                const tokenLoss = probabilities[target].log().mul(-1);
+                traces.push({
+                    position, token_id: tokens[position], target_id: target,
+                    predicted_id: predicted, confidence: data[predicted],
+                    target_probability: data[target], stages: result.stages,
+                    qkv: result.qkv, attention: result.attention, probabilities,
+                    logits: result.logits
+                });
+                losses.push(tokenLoss);
+            }
+            const loss = losses.reduce((sum, value) => sum.add(value), new Scalar(0)).mul(1 / count);
+            backward(loss);
+            const gradients = browserModel.params.map(parameter => parameter.grad);
+            const byMatrix = pick => Object.fromEntries(Object.entries(browserModel.weights).map(([key, matrix]) =>
+                [key, matrix.map(row => row.map(pick))]
+            ));
+            const before = byMatrix(parameter => parameter.data);
+            const gradient = byMatrix(parameter => parameter.grad);
+            trainingStep++;
+            const updated = browserModel.params.map((parameter, index) => {
+                const gradient = parameter.grad;
+                browserMoments.first[index] = beta1 * browserMoments.first[index] + (1 - beta1) * gradient;
+                browserMoments.second[index] = beta2 * browserMoments.second[index] + (1 - beta2) * gradient * gradient;
+                const first = browserMoments.first[index] / (1 - beta1 ** trainingStep);
+                const second = browserMoments.second[index] / (1 - beta2 ** trainingStep);
+                const delta = -learningRate * first / (Math.sqrt(second) + 1e-8);
+                parameter.data += delta;
+                parameter.grad = 0;
+                return delta;
+            });
+
+            const groupStats = {};
+            const surfaces = {};
+            let offset = 0;
+            for (const [key, matrix] of Object.entries(browserModel.weights)) {
+                const length = matrix.flat().length;
+                const deltas = updated.slice(offset, offset + length);
+                const weights = matrix.map(row => row.map(value => value.data));
+                const matrixGradients = gradients.slice(offset, offset + length);
+                groupStats[key] = {
+                    gradient: { rms: rms(matrixGradients) },
+                    delta: { rms: rms(deltas) }
+                };
+                const deltaMatrix = [];
+                let cursor = 0;
+                for (const row of matrix) {
+                    deltaMatrix.push(deltas.slice(cursor, cursor + row.length));
+                    cursor += row.length;
+                }
+                if (["layer0.attn_wq", "layer0.mlp_fc1", "layer0.mlp_fc2", "lm_head"].includes(key)) {
+                    surfaces[key] = {
+                        weight: blockMean(weights),
+                        delta: blockMean(deltaMatrix),
+                        ema_delta: blockMean(deltaMatrix)
+                    };
+                }
+                offset += length;
+            }
+            browserTensors = { before, after: byMatrix(parameter => parameter.data), gradient };
+            const last = traces.at(-1);
+            // The same letters again with the new weights: the loss after the update and the next-letter prediction.
+            const checkKeys = [], checkValues = [];
+            let prediction, nextProbabilitiesValues, lossAfter = 0;
+            for (let position = 0; position < count; position++) {
+                prediction = forward(tokens[position], position, checkKeys, checkValues);
+                nextProbabilitiesValues = softmax(prediction.logits);
+                lossAfter -= Math.log(nextProbabilitiesValues[tokens[position + 1]].data) / count;
+            }
+            const nextProbabilities = plainVector(nextProbabilitiesValues);
+            const top = nextProbabilities.map((probability, index) => ({ token: index === bos ? "BOS" : tokenChars[index], probability }))
+                .sort((left, right) => right.probability - left.probability)
+                .slice(0, 5);
+            const traceTokens = traces.map(item => ({
+                position: item.position, token_id: item.token_id, target_id: item.target_id,
+                predicted_id: item.predicted_id, confidence: item.confidence,
+                target_probability: item.target_probability,
+                stage_values: item.stages.map(stage => plainVector(stage)),
+                stage_gradients: item.stages.map(stage => plainVector(stage, "grad")),
+                qkv_values: [{
+                    q: plainVector(item.qkv.q),
+                    k: plainVector(item.qkv.k),
+                    v: plainVector(item.qkv.v)
+                }],
+                logits: plainVector(item.logits),
+                probabilities: plainVector(item.probabilities),
+                attention_probabilities: [item.attention.map(head => plainVector(head))],
+                attention_entropies: [item.attention.map(head =>
+                    -plainVector(head).reduce((sum, probability) => sum + probability * Math.log(Math.max(probability, 1e-12)), 0)
+                )],
+                attention_peaks: [item.attention.map(head => Math.max(...plainVector(head)))]
+            }));
+            const finalTrace = traceTokens.at(-1);
+            const snapshot = {
+                step: trainingStep,
+                loss: loss.data,
+                loss_after: lossAfter,
+                learning_rate: learningRate,
+                tokens: traceTokens,
+                last: {
+                    ...finalTrace,
+                    qkv_values: [{ q: plainVector(last.qkv.q), k: plainVector(last.qkv.k), v: plainVector(last.qkv.v) }],
+                    qkv_gradients: [{ q: plainVector(last.qkv.q, "grad"), k: plainVector(last.qkv.k, "grad"), v: plainVector(last.qkv.v, "grad") }],
+                    attention_logits: [],
+                    attention_probabilities: [last.attention.map(head => plainVector(head))],
+                    attention_gradients: [last.attention.map(head => plainVector(head, "grad"))],
+                    logits: plainVector(last.logits),
+                    probabilities: plainVector(last.probabilities)
+                },
+                operation_trace: traceTokens.map(item => [
+                    { stage: "embedding_rmsnorm", values: item.stage_values[0] },
+                    { stage: "attention_rmsnorm", values: item.stage_values[1] },
+                    { stage: "qkv", values: item.qkv_values },
+                    { stage: "causal_attention", values: item.attention_probabilities },
+                    { stage: "attention_residual", values: item.stage_values[2] },
+                    { stage: "mlp_rmsnorm", values: item.stage_values[3] },
+                    { stage: "mlp_hidden", values: item.stage_values[4] },
+                    { stage: "mlp_residual", values: item.stage_values[5] },
+                    { stage: "logits", values: item.logits },
+                    { stage: "softmax", values: item.probabilities },
+                    { stage: "target_loss", value: -Math.log(Math.max(item.target_probability, 1e-12)) }
+                ]),
+                next_logits: plainVector(prediction.logits),
+                next_probabilities: nextProbabilities,
+                group_stats: groupStats,
+                surfaces,
+                update_count: trainingStep,
+                input_text: name,
+                next_prediction: { token: top[0].token, probability: top[0].probability, top },
+                token_chars: tokenChars
+            };
+            trainingLog.push({
+                step: trainingStep, input_text: name, loss: loss.data, loss_after: lossAfter, group_stats: groupStats
+            });
+            return {
+                status: "ready",
+                interactive: true,
+                provenance: snapshotProvenance(
+                    "browser-training",
+                    "javascript-port",
+                    {
+                        vocab_size: tokenChars.length + 1,
+                        embedding_size: embeddingSize,
+                        attention_heads: headCount,
+                        layers: 1,
+                        block_size: blockSize,
+                        optimizer: "Adam",
+                        initialization: "seeded browser PRNG"
+                    },
+                    {
+                        type: "training-update",
+                        token_count: traceTokens.length,
+                        stages: snapshot.operation_trace[0].map(operation => operation.stage),
+                        included: [
+                            "per-token activations, QKV, attention, logits, probabilities, and target loss",
+                            "gradient and update RMS by parameter group",
+                            "block-mean weight and update surfaces",
+                            "post-update loss on the same name, next-token logits and probabilities",
+                            "loss and update size of every update in this session"
+                        ],
+                        omitted: [
+                            "full parameter tensors",
+                            "per-parameter gradients and Adam moments",
+                            "anomaly detection events"
+                        ]
+                    }
+                ),
+                token_chars: tokenChars,
+                input_text: name,
+                next_prediction: snapshot.next_prediction,
+                snapshot,
+                history: trainingLog.slice(),
+                events: []
+            };
+        }
+
+        function normalizePayload(value) {
+            const data = value?.snapshot ? value : { snapshot: value };
+            const snapshot = data.snapshot;
+            const last = snapshot?.last;
+            const vector = item => Array.isArray(item) && item.length > 0 && item.every(Number.isFinite);
+            const matrix = item => Array.isArray(item) && item.length > 0 && item.every(row =>
+                Array.isArray(row) && row.length > 0 && row.every(Number.isFinite)
+            );
+            if (!Number.isFinite(snapshot?.step) || !Number.isFinite(snapshot?.loss) ||
+                !Array.isArray(snapshot.tokens) || !Array.isArray(last?.stage_values) ||
+                !last.stage_values.length || !last.stage_values.every(vector) ||
+                !Array.isArray(last.qkv_values) || !last.qkv_values.length ||
+                !last.qkv_values.every(stage => ["q", "k", "v"].every(key => vector(stage?.[key]))) ||
+                !Array.isArray(last.attention_probabilities) || !last.attention_probabilities.length ||
+                !last.attention_probabilities.every(layer =>
+                    Array.isArray(layer) && layer.length > 0 && layer.every(vector)
+                ) || !snapshot.surfaces ||
+                !Object.values(snapshot.surfaces).every(surface => matrix(surface.weight) && matrix(surface.delta))) {
+                throw new Error("JSON does not contain a compatible microGPT snapshot.");
+            }
+            const provenance = data.provenance === undefined ? snapshotProvenance(
+                "imported-legacy",
+                "unknown",
+                null,
+                {
+                    type: "unknown",
+                    token_count: snapshot.tokens.length,
+                    stages: [],
+                    included: ["required visualization fields"],
+                    omitted: ["original engine, model configuration, and capture coverage"]
+                }
+            ) : data.provenance;
+            if (
+                !provenance || typeof provenance !== "object" || Array.isArray(provenance) ||
+                provenance.format !== "microgpt-wall-snapshot" || provenance.version !== 1 ||
+                typeof provenance.source !== "string" || !provenance.source ||
+                typeof provenance.engine !== "string" || !provenance.engine ||
+                (provenance.model !== null &&
+                    (typeof provenance.model !== "object" || Array.isArray(provenance.model))) ||
+                !provenance.capture || typeof provenance.capture !== "object" || Array.isArray(provenance.capture) ||
+                typeof provenance.capture.type !== "string" ||
+                !Number.isInteger(provenance.capture.token_count) || provenance.capture.token_count < 0 ||
+                !["stages", "included", "omitted"].every(key =>
+                    Array.isArray(provenance.capture[key]) &&
+                    provenance.capture[key].every(item => typeof item === "string")
+                )
+            ) {
+                throw new Error("JSON contains invalid microGPT snapshot provenance.");
+            }
+            if (data.tensors !== undefined && data.tensors !== null && !validTensors(data.tensors)) {
+                throw new Error("JSON contains incomplete weight matrices.");
+            }
+            const plausible = loss => Number.isFinite(loss) && Math.abs(loss) < 1e6;
+            if (!plausible(snapshot.loss)) throw new Error("JSON contains an impossible loss.");
+            const prediction = data.next_prediction, odds = item => typeof item?.token === "string" && Number.isFinite(item.probability);
+            return {
+                ...data,
+                provenance,
+                status: "imported",
+                history: (Array.isArray(data.history) ? data.history : [])
+                    .filter(entry => Number.isFinite(entry?.step) && plausible(entry?.loss)),
+                next_prediction: odds(prediction) && Array.isArray(prediction.top) && prediction.top.every(odds) ? prediction : undefined,
+                events: (Array.isArray(data.events) ? data.events : [])
+                    .filter(event => typeof event?.kind === "string" && typeof event.tensor === "string" && Number.isFinite(event.step))
+            };
+        }
+
+
+        const weightNames = [
+            "wte", "wpe", "layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv", "layer0.attn_wo",
+            "layer0.mlp_fc1", "layer0.mlp_fc2", "lm_head"
+        ];
+
+        function finiteVector(value, length) {
+            return Array.isArray(value) && value.length > 0 && (length === undefined || value.length === length) &&
+                value.every(Number.isFinite) ? value : null;
+        }
+
+        function finiteMatrix(value, rows, columns) {
+            return Array.isArray(value) && value.length > 0 && (rows === undefined || value.length === rows) &&
+                value.every(row => finiteVector(row, columns ?? value[0]?.length)) ? value : null;
+        }
+
+        function validTensors(tensors) {
+            const { before, after, gradient } = tensors ?? {};
+            return Boolean(before && after && gradient) && weightNames.every(name => {
+                const matrix = finiteMatrix(before[name]);
+                return matrix && [after, gradient].every(other => finiteMatrix(other[name], matrix.length, matrix[0].length));
+            });
+        }
+
+        // Adds the full matrices to a record, and says so in its provenance.
+        function attachTensors(data, tensors) {
+            const capture = data.provenance.capture;
+            return {
+                ...data,
+                tensors,
+                provenance: {
+                    ...data.provenance,
+                    capture: {
+                        ...capture,
+                        included: [...capture.included, "every weight before and after the update, with its gradient"],
+                        omitted: [
+                            ...capture.omitted.filter(item =>
+                                item !== "full parameter tensors" && item !== "per-parameter gradients and Adam moments"
+                            ),
+                            "Adam moments"
+                        ]
+                    }
+                }
+            };
+        }
+
+        const letterStages = [
+            "token", "embed", "qkv", "attention", "residual", "mlp_norm", "mlp_hidden", "mlp_output", "logits", "softmax", "loss"
+        ];
+        const updateStages = ["mean_loss", "backward", "adam", "next"];
+        const stageNames = [...letterStages, ...updateStages];
+        const stageIndex = Object.fromEntries(stageNames.map((name, index) => [name, index]));
+
+        // Reads what a snapshot actually contains. Anything missing or malformed becomes null, never zero.
+        function buildTrace(data) {
+            const snapshot = data.snapshot, last = snapshot.last ?? {};
+            const tokens = snapshot.tokens.filter(token => Number.isInteger(token?.token_id));
+            const letters = tokens.map((token, position) => {
+                const pick = key => token[key] ?? (position === tokens.length - 1 ? last[key] : undefined);
+                const stagesOf = value => {
+                    if (!Array.isArray(value) || value.length !== 6) return null;
+                    const width = value[0]?.length;
+                    return value.every((stage, index) => finiteVector(stage, index === 4 ? undefined : width)) ? value : null;
+                };
+                const stages = stagesOf(pick("stage_values"));
+                const width = stages?.[0].length;
+                const gradients = stages && stagesOf(pick("stage_gradients"));
+                const qkv = pick("qkv_values")?.[0];
+                const heads = pick("attention_probabilities")?.[0];
+                return {
+                    tokenId: token.token_id,
+                    targetId: Number.isInteger(token.target_id) ? token.target_id : null,
+                    stages,
+                    gradients: gradients?.every((stage, index) => stage.length === stages[index].length) ? gradients : null,
+                    qkv: qkv && ["q", "k", "v"].every(key => finiteVector(qkv[key], width)) ? qkv : null,
+                    attention: Array.isArray(heads) && heads.length > 0 && heads.length === last.attention_probabilities?.[0]?.length &&
+                        heads.every(head => finiteVector(head, position + 1)) ? heads : null,
+                    logits: finiteVector(pick("logits")),
+                    probabilities: finiteVector(pick("probabilities"))
+                };
+            });
+            const replayable = letters.length > 0 && letters.every(letter =>
+                letter.stages && letter.qkv && letter.attention && letter.logits && letter.probabilities
+            );
+            // Without a prediction from the updated model there is no last step to show: the record ends at Adam.
+            const after = finiteVector(snapshot.next_probabilities);
+            return {
+                letters,
+                replayable,
+                frames: replayable ? letters.length * letterStages.length + updateStages.length - (after ? 0 : 1) : 1,
+                tensors: validTensors(data.tensors) ? data.tensors : null,
+                after,
+                links: new Map()
+            };
+        }
+
+        // One frame per recorded operation: 11 for each letter, then up to 4 for the update.
+        function frameAt(trace, frame) {
+            const count = trace.letters.length, letterFrames = count * letterStages.length;
+            if (!trace.replayable) return { position: count - 1, stage: trace.after ? stageIndex.next : stageIndex.adam };
+            if (frame < letterFrames) {
+                return { position: Math.floor(frame / letterStages.length), stage: frame % letterStages.length };
+            }
+            return { position: count - 1, stage: letterStages.length + frame - letterFrames };
+        }
+
+        // Exact terms of the forward pass, [target][source] = weight × input, using the weights before the update.
+        // Adding up a row (plus the skip connection, and ReLU for hidden units) gives the recorded value.
+        function signalMatrices(trace, position) {
+            const letter = trace.letters[position], weights = trace.tensors?.before;
+            const read = trace.letters.slice(0, position + 1);
+            if (!weights || !letter?.stages || !letter.attention || !read.every(item => item.qkv)) return null;
+            const [embedded, , , normalized, hidden, output] = letter.stages;
+            const width = embedded.length, heads = letter.attention.length, size = width / heads;
+            const mix = finiteMatrix(weights["layer0.attn_wo"], width, width);
+            const first = finiteMatrix(weights["layer0.mlp_fc1"], hidden.length, width);
+            const second = finiteMatrix(weights["layer0.mlp_fc2"], width, hidden.length);
+            const head = finiteMatrix(weights.lm_head, undefined, width);
+            if (!Number.isInteger(size) || !mix || !first || !second || !head) return null;
+            const product = (matrix, input) => matrix.map(row => row.map((weight, source) => weight * input[source]));
+            const fromLetters = mix.map(row => read.map((item, source) => {
+                let total = 0;
+                for (let column = 0; column < width; column++) {
+                    total += row[column] * letter.attention[Math.floor(column / size)][source] * item.qkv.v[column];
+                }
+                return total;
+            }));
+            return [fromLetters, product(first, normalized), product(second, hidden), product(head, output)];
+        }
+
+        const linksPerStep = 60;
+        function strongestLinks(matrix, keep = () => true) {
+            const links = [];
+            matrix.forEach((row, target) => row.forEach((value, source) => {
+                if (value && keep(target)) links.push({ value, target, source });
+            }));
+            links.sort((left, right) => Math.abs(right.value) - Math.abs(left.value));
+            return { shown: links.slice(0, linksPerStep).reverse(), largest: Math.abs(links[0]?.value ?? 0) };
+        }
+
+        function signalLinks(trace, position) {
+            if (!trace.links.has(position)) {
+                const matrices = signalMatrices(trace, position);
+                const hidden = trace.letters[position]?.stages?.[4];
+                trace.links.set(position, matrices && {
+                    matrices,
+                    steps: matrices.map((matrix, step) => strongestLinks(matrix, step === 1 ? unit => hidden[unit] > 0 : undefined))
+                });
+            }
+            return trace.links.get(position);
+        }
+
+        // Ranks how far each weight moved. Adam's first step moves every weight by almost exactly the same amount,
+        // so a "top 1%" would be rounding noise; that case is reported as tied instead of ranked.
+        function rankUpdates(trace) {
+            if (trace.ranking) return trace.ranking;
+            const { before, after } = trace.tensors, moves = [];
+            let total = 0;
+            weightNames.forEach(name => before[name].forEach((row, r) => row.forEach((value, c) => {
+                const size = Math.abs(after[name][r][c] - value);
+                total++;
+                if (size) moves.push({ name, row: r, column: c, size });
+            })));
+            moves.sort((left, right) => right.size - left.size);
+            const limit = Math.ceil(total / 100), largest = moves[0]?.size ?? 0;
+            const equal = moves.filter(move => move.size >= largest * 0.99).length;
+            const tied = equal > 2 * limit;
+            return trace.ranking = { total, moved: moves.length, largest, equal, tied, top: tied ? [] : moves.slice(0, limit) };
+        }
+
+        function movingAverage(values, window = 50) {
+            let sum = 0;
+            return values.map((value, index) => {
+                sum += value - (index >= window ? values[index - window] : 0);
+                return sum / Math.min(index + 1, window);
+            });
+        }
+
+        // The smallest listed scale that fits, so brightness only rescales in rare, labelled steps.
+        // For colors, up to 5% over still fits: Adam's second step is 0.01003, not worth a three times darker map.
+        function niceScale(value, steps, slack = 1) {
+            return steps.find(step => value <= step * slack) ?? value;
+        }
+
+        function largest(values, start = -Infinity) {
+            return values.reduce((most, value) => value > most ? value : most, start);
+        }
+
+        function setupCanvas(canvas) {
+            const bounds = canvas.getBoundingClientRect();
+            const ratio = window.devicePixelRatio || 1;
+            const pixelWidth = Math.max(1, Math.round(bounds.width * ratio));
+            const pixelHeight = Math.max(1, Math.round(bounds.height * ratio));
+            if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+                canvas.width = pixelWidth;
+                canvas.height = pixelHeight;
+            }
+            const ctx = canvas.getContext("2d");
+            ctx.setTransform(ratio * unit, 0, 0, ratio * unit, 0, 0);
+            ctx.clearRect(0, 0, bounds.width / unit, bounds.height / unit);
+            ctx.textBaseline = "middle";
+            return { ctx, width: bounds.width / unit, height: bounds.height / unit };
+        }
+
+        // Drawing works in 1920 × 1080 units; this is how many CSS pixels one unit takes. Text never shrinks below 11px.
+        // The outer window size does not change with page zoom, so zooming in really enlarges the text.
+        let unit = 1;
+        function updateUnit() {
+            const top = window.top === window && window.outerWidth > 0 && window.outerHeight > 0;
+            const width = top ? window.outerWidth : window.innerWidth, height = top ? window.outerHeight : window.innerHeight;
+            unit = Math.max(1, Math.min(width / 1920, height / 1080));
+            document.documentElement.style.setProperty("--u", unit);
+            document.body.classList.toggle("medium", window.innerWidth / unit <= 1700);
+            document.body.classList.toggle("compact", window.innerWidth / unit <= 1100);
+        }
+
+        const fonts = {
+            sans: '"Avenir Next", "Segoe UI", system-ui, sans-serif',
+            mono: '"IBM Plex Mono", "SFMono-Regular", Consolas, monospace'
+        };
+        function setFont(ctx, { size = 12, weight = 400, mono = false } = {}) {
+            ctx.font = `${weight} ${size}px ${mono ? fonts.mono : fonts.sans}`;
+        }
+        function measure(ctx, value, style) {
+            setFont(ctx, style);
+            return ctx.measureText(value).width;
+        }
+        function text(ctx, value, x, y, style = {}) {
+            setFont(ctx, style);
+            ctx.fillStyle = style.color ?? colors.muted;
+            ctx.textAlign = style.align ?? "left";
+            ctx.fillText(value, x, y);
+        }
+        function line(ctx, x1, y1, x2, y2, color = colors.line, width = 1) {
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+        }
+        function dot(ctx, x, y, radius, fill, stroke) {
+            ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+            if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+            if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+        }
+        function wrapText(ctx, value, maxWidth, style) {
+            const lines = [];
+            value.split(" ").forEach(word => {
+                const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+                if (lines.length && measure(ctx, longer, style) <= maxWidth) lines[lines.length - 1] = longer;
+                else lines.push(word);
+            });
+            return lines;
+        }
+        function message(ctx, w, h, value) {
+            const lines = wrapText(ctx, value, Math.min(w - 48, 420), { size: 13 });
+            lines.forEach((part, index) => text(ctx, part, w / 2, h / 2 + (index - (lines.length - 1) / 2) * 19, { size: 13, align: "center" }));
+            return value;
+        }
+        // Lays legend items out in as many lines as they need, bottom line first, and returns the space they take.
+        function legend(ctx, items, w, h) {
+            const lines = [[]];
+            let x = 18;
+            items.flatMap(item => {
+                const [label, ...rest] = wrapText(ctx, item.label, w - 36 - (item.swatch ? item.swatch + 7 : 0));
+                return [{ ...item, label }, ...rest.map(part => ({ label: part }))];
+            }).forEach(item => {
+                const width = (item.swatch ? item.swatch + 7 : 0) + measure(ctx, item.label);
+                if (x > 18 && x + width > w - 18) { lines.push([]); x = 18; }
+                lines.at(-1).push({ ...item, x });
+                x += width + 18;
+            });
+            lines.forEach((entries, index) => {
+                const y = h - 13 - (lines.length - 1 - index) * 18;
+                entries.forEach(({ swatch, paint, label, x: left }) => {
+                    if (swatch) paint(left, y);
+                    text(ctx, label, left + (swatch ? swatch + 7 : 0), y);
+                });
+            });
+            return lines.length * 18 + 8;
+        }
+        function ramp(ctx, colorAt) {
+            return (x, y) => {
+                for (let step = 0; step < 40; step++) {
+                    ctx.fillStyle = colorAt(step / 39);
+                    ctx.fillRect(x + step * 2, y - 5, 2.4, 10);
+                }
+            };
+        }
+
+        // Colors are mixed in OKLab, where equal steps look equal and a weak blue stays blue.
+        const channels = hex => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
+            .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        function toLab(hex) {
+            const [r, g, b] = channels(hex);
+            const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+            const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+            const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+            return [
+                0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+                1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+            ];
+        }
+        function fromLab([L, a, b]) {
+            const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+            const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+            const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+            return `#${[
+                4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+            ].map(value => Math.min(1, Math.max(0, value)))
+                .map(value => value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055)
+                .map(value => Math.round(value * 255).toString(16).padStart(2, "0")).join("")}`;
+        }
+        // Lightness follows the size of the value exactly. With hueLead below 1 the hue arrives earlier than the
+        // lightness, so that small values, which are most of them, still show whether they are + or −.
+        function mixer(from, to, hueLead = 1, steps = 200) {
+            const start = toLab(from), end = toLab(to);
+            const table = Array.from({ length: steps + 1 }, (_, step) => {
+                const share = step / steps, hue = share ** hueLead;
+                return fromLab(start.map((value, axis) => value + (end[axis] - value) * (axis ? hue : share)));
+            });
+            return share => table[Math.round(Math.min(1, Math.max(0, share)) * steps)];
+        }
+
+        let upward, downward, amountColor;
+        const signColor = (value, scale) => value >= 0 ? upward(value / scale) : downward(-value / scale);
+        // Black or white, whichever reads better on the cell behind the number.
+        function numberColor(share) {
+            const [r, g, b] = channels(amountColor(share));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+        }
+
+        const colorNames = [
+            "panel", "well", "zero", "line", "grid", "outline", "edge", "bar", "muted", "ink", "strong", "read",
+            "accent", "on-accent", "positive", "negative"
+        ];
+        function readColors() {
+            const style = getComputedStyle(document.documentElement);
+            colorNames.forEach(name => {
+                colors[name.replace(/-(.)/, (_, letter) => letter.toUpperCase())] = style.getPropertyValue(`--${name}`).trim();
+            });
+            upward = mixer(colors.zero, colors.positive, 0.6);
+            downward = mixer(colors.zero, colors.negative, 0.6);
+            amountColor = mixer(colors.well, colors.strong);
+        }
+
+        function number(value) {
+            const size = Number(Math.abs(value).toPrecision(3));
+            if (size === 0) return "0";
+            if (size >= 100) return size.toFixed(0);
+            if (size >= 0.01) return size.toFixed(3);
+            return size >= 0.0001 ? size.toFixed(5) : size.toExponential(1);
+        }
+        const signed = value => `${value < 0 ? "−" : "+"}${number(value)}`;
+        const percent = share => `${(share * 100).toFixed(1)}%`;
+        const count = value => value.toLocaleString("en-US");
+        const inputName = id => tokenText(payload, id) === "BOS" ? "▸" : tokenText(payload, id);
+        const outputName = id => tokenText(payload, id) === "BOS" ? "end" : tokenText(payload, id);
+        function prefixText(trace, position) {
+            const letters = trace.letters.slice(0, position + 1).map(letter => inputName(letter.tokenId)).filter(name => name !== "▸");
+            return letters.length ? `“${letters.join("")}”` : "the start";
+        }
+
+        const matrixLabels = {
+            wte: "letters in", wpe: "positions", "layer0.attn_wq": "query", "layer0.attn_wk": "key",
+            "layer0.attn_wv": "value", "layer0.attn_wo": "attention out", "layer0.mlp_fc1": "MLP in",
+            "layer0.mlp_fc2": "MLP out", lm_head: "letters out"
+        };
+        const matrixLabel = name => matrixLabels[name] ?? name;
+
+        // Which rows have room for a label: every nth when rows are thin, always the ones that matter.
+        function labelRows(rows, height, important) {
+            const every = Math.ceil(9 / height), kept = [];
+            important.forEach(row => {
+                if (Number.isInteger(row) && row >= 0 && row < rows && kept.every(other => other === row || Math.abs(other - row) >= every)) kept.push(row);
+            });
+            return row => kept.includes(row) || (row % every === 0 && kept.every(other => Math.abs(other - row) >= every));
+        }
+
+        // Every panel fills `regions`: grids of cells that answer "what is the value here" for the pointer and arrow keys.
+        const operationStrips = {
+            embed: letter => ["embedding", letter.stages[0]],
+            qkv: letter => ["query, key, value", [...letter.qkv.q, ...letter.qkv.k, ...letter.qkv.v]],
+            attention: letter => [`attention, ${letter.attention.length} heads`, letter.attention.flat(), 1],
+            residual: letter => ["after attention", letter.stages[2]],
+            mlp_norm: letter => ["normalized", letter.stages[3]],
+            mlp_hidden: letter => ["hidden units", letter.stages[4]],
+            mlp_output: letter => ["after MLP", letter.stages[5]],
+            logits: letter => ["logits", letter.logits],
+            softmax: letter => ["probabilities", letter.probabilities],
+            backward: letter => letter.gradients ? ["loss gradient after MLP", letter.gradients[5]] : ["", []]
+        };
+
+        function drawSignal(ctx, w, h, view, regions) {
+            const { trace, position, stage, reveal } = view, letter = trace.letters[position];
+            if (!letter?.stages) {
+                return message(ctx, w, h, "This snapshot does not include a one-layer activation trace, so there is no signal path to draw.");
+            }
+            const narrow = w < 760, links = signalLinks(trace, position);
+            const backward = stage === stageIndex.backward && letter.gradients;
+            const [embedded, , attended, , hidden, output] = letter.stages;
+            const shown = name => stage >= stageIndex[name];
+            const probabilities = shown("softmax") ? letter.probabilities : null;
+            const choices = letter.probabilities?.length ?? payload.token_chars?.length + 1;
+
+            const strip = operationStrips[stageNames[stage]] ?? operationStrips.qkv;
+            const [stripLabel, stripValues, fixedScale] = letter.qkv && letter.logits && stage > 0 ? strip(letter) : ["", []];
+            const stripX = narrow ? 18 : 176, stripY = h - 12, stripSpace = narrow ? 36 : 20;
+            if (stripValues.length) {
+                const cell = Math.min(9, (w - 18 - stripX) / stripValues.length), scale = fixedScale ?? Math.max(...stripValues.map(Math.abs), 1e-12);
+                text(ctx, stripLabel, 18, narrow ? stripY - 17 : stripY);
+                stripValues.forEach((value, index) => {
+                    ctx.fillStyle = signColor(value, scale);
+                    ctx.fillRect(stripX + index * cell, stripY - 6, Math.max(cell - 1, cell * 0.8), 12);
+                });
+                regions.push({
+                    x: stripX, y: stripY - 9, cellW: cell, cellH: 18, rows: 1, columns: stripValues.length,
+                    describe: (_, index) => {
+                        const vector = stripValues.length === 3 * attended.length ? ["query", "key", "value"][Math.floor(index / attended.length)] : stripLabel;
+                        return [signed(stripValues[index]), `${vector}, item ${vector === stripLabel ? index + 1 : index % attended.length + 1}`];
+                    }
+                });
+            }
+            const footer = stripSpace + legend(ctx, backward ? [
+                { label: "a higher value here raises the loss", swatch: 8, paint: (x, y) => dot(ctx, x + 4, y, 4, colors.positive) },
+                { label: "a higher value here lowers the loss", swatch: 8, paint: (x, y) => dot(ctx, x + 4, y, 4, colors.negative) },
+                { label: "grey = the same links as in the forward pass", swatch: 20, paint: (x, y) => line(ctx, x, y, x + 20, y, colors.outline, 2) },
+                { label: "hollow = switched off by ReLU" }
+            ] : [
+                { label: "pushes up", swatch: 20, paint: (x, y) => line(ctx, x, y, x + 20, y, colors.positive, 3) },
+                { label: "pushes down", swatch: 20, paint: (x, y) => line(ctx, x, y, x + 20, y, colors.negative, 3) },
+                { label: links ? `thickness = weight × input, strongest ${linksPerStep} per step, each step on its own scale` : "links need the full weights, which this snapshot does not include" },
+                { label: "hollow = switched off by ReLU" },
+                { label: "skip connections not drawn" }
+            ], w, h - stripSpace);
+
+            const top = narrow ? 30 : 46, bottom = h - footer - 8;
+            const first = narrow ? 58 : 96, end = narrow ? w - 92 : w - 184;
+            const xs = [0, 0.271, 0.543, 0.814, 1].map(share => first + (end - first) * share);
+            const pitch = length => (bottom - top) / Math.max(1, length - 1);
+            const lettersInset = trace.letters.length > 8 ? Math.min(15, (bottom - top) / trace.letters.length * 0.46) : (bottom - top) * 0.08;
+            const lettersTop = top + lettersInset;
+            const letterPitch = (bottom - top - 2 * lettersInset) / Math.max(1, trace.letters.length - 1);
+            const at = (column, index) => column === 0 ? lettersTop + index * letterPitch
+                : top + index * pitch([0, attended.length, hidden.length, output.length, choices][column]);
+
+            const on = hidden.filter(value => value > 0).length;
+            [
+                [narrow ? "read" : "letters read so far", "share of attention, ▸ = start"],
+                [w < 345 ? "attn" : narrow ? "attention" : "after attention", `${attended.length} values`],
+                [narrow ? "hidden" : "hidden units", shown("mlp_hidden") ? `${on} of ${hidden.length} on` : `${hidden.length} units`],
+                [narrow ? "MLP" : "after MLP", `${output.length} values`],
+                [narrow ? "next" : "next letter", ""]
+            ].forEach(([title, note], column) => {
+                text(ctx, title, xs[column], 12, { align: "center", color: colors.ink, size: narrow ? 12 : 13, weight: 600 });
+                if (!narrow && note) text(ctx, note, xs[column], 28, { align: "center" });
+            });
+
+            const lettersRadius = Math.min(15, letterPitch * 0.46), radii = [lettersRadius, 5, 2.6, 5, 0];
+            links?.steps.forEach((step, index) => {
+                const arrives = stageIndex[["residual", "mlp_hidden", "mlp_output", "logits"][index]];
+                if (stage < arrives) return;
+                const x0 = xs[index] + radii[index] + 1, x1 = xs[index + 1] - 6, middle = (x0 + x1) / 2;
+                ctx.save();
+                if (stage === arrives && reveal < 1) {
+                    ctx.beginPath(); ctx.rect(x0, 0, (x1 - x0) * reveal, h); ctx.clip();
+                }
+                step.shown.forEach(({ value, target, source }) => {
+                    const share = Math.abs(value) / step.largest, y0 = at(index, source), y1 = at(index + 1, target);
+                    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(middle, y0, middle, y1, x1, y1);
+                    ctx.strokeStyle = backward ? colors.outline : value >= 0 ? colors.positive : colors.negative;
+                    ctx.globalAlpha = (0.12 + 0.8 * share * share) * (backward ? 0.6 : 1);
+                    ctx.lineWidth = 0.7 + 4.2 * share;
+                    ctx.stroke();
+                });
+                ctx.restore();
+            });
+
+            const strongest = (index, target) => {
+                const row = links?.matrices[index]?.[target];
+                if (!row) return "";
+                const source = row.reduce((best, value, item) => Math.abs(value) > Math.abs(row[best]) ? item : best, 0);
+                const names = [
+                    () => `letter ${source + 1}, ${inputName(trace.letters[source].tokenId)}`,
+                    () => `value ${source + 1} after attention`, () => `hidden unit ${source + 1}`, () => `value ${source + 1} after MLP`
+                ];
+                const carried = { 0: embedded, 2: attended }[index]?.[target];
+                const link = row[source] ? `trongest link ${signed(row[source])} from ${names[index]()}.` : "";
+                return carried === undefined ? link && `S${link}` : `Carried over ${signed(carried)}${link ? `, s${link}` : "."}`;
+            };
+
+            trace.letters.forEach((item, index) => {
+                const y = at(0, index), current = index === position, read = index <= position;
+                dot(ctx, xs[0], y, lettersRadius, current ? colors.accent : read ? colors.read : null, read ? null : colors.line);
+                text(ctx, inputName(item.tokenId), xs[0], y + 0.5, {
+                    align: "center", size: Math.max(11, Math.min(15, lettersRadius * 1.1)), weight: 600, mono: true,
+                    color: current ? colors.onAccent : read ? colors.ink : colors.edge
+                });
+                if (letter.attention && shown("attention") && read) {
+                    const share = letter.attention.reduce((sum, head) => sum + head[index], 0) / letter.attention.length;
+                    text(ctx, `${Math.round(share * 100)}%`, xs[0] - lettersRadius - 8, y, { align: "right" });
+                }
+            });
+            regions.push({
+                x: xs[0] - 50, y: at(0, 0) - letterPitch / 2, cellW: 70, cellH: letterPitch, rows: trace.letters.length, columns: 1,
+                describe: index => {
+                    const name = inputName(trace.letters[index].tokenId);
+                    if (index > position) return [name, "not read yet at this step"];
+                    if (!letter.attention || !shown("attention")) return [name, `letter ${index + 1}`];
+                    return [name, `attention from head 1 to ${letter.attention.length}: ${letter.attention.map(head => percent(head[index])).join(", ")}`];
+                }
+            });
+
+            [[1, 2, "residual"], [2, 4, "mlp_hidden"], [3, 5, "mlp_output"]].forEach(([column, source, arrives]) => {
+                const values = letter.stages[source], painted = backward ? letter.gradients[source] : values;
+                const scale = Math.max(...painted.map(Math.abs), 1e-12), ready = shown(arrives);
+                const radius = Math.min(column === 2 ? 2.6 : 5, pitch(values.length) * 0.45);
+                values.forEach((value, index) => {
+                    const off = column === 2 && value <= 0;
+                    if (!ready) dot(ctx, xs[column], at(column, index), radius * 0.45, colors.line);
+                    else if (off) dot(ctx, xs[column], at(column, index), radius, colors.panel, colors.edge);
+                    else dot(ctx, xs[column], at(column, index), radius, signColor(painted[index], scale));
+                });
+                regions.push({
+                    x: xs[column] - 14, y: at(column, 0) - pitch(values.length) / 2, cellW: 28, cellH: pitch(values.length), rows: values.length, columns: 1,
+                    describe: index => {
+                        const name = column === 2 ? `hidden unit ${index + 1}` : `value ${index + 1} after ${column === 1 ? "attention" : "the MLP"}`;
+                        if (!ready) return ["not computed yet", name];
+                        const gradient = letter.gradients && shown("backward") ? ` Loss gradient ${signed(letter.gradients[source][index])}.` : "";
+                        const state = column === 2 && values[index] <= 0 ? "off" : signed(values[index]);
+                        return [state, `${name}. ${strongest(column - 1, index)}${gradient}`];
+                    }
+                });
+            });
+
+            const best = probabilities ? probabilities.indexOf(Math.max(...probabilities)) : -1;
+            const nameX = xs[4] + 6, barX = nameX + (narrow ? 22 : 28), full = narrow ? 26 : 62;
+            const rowH = pitch(choices), target = shown("loss") ? letter.targetId : null;
+            const labelled = labelRows(choices, rowH, [best, target]);
+            for (let token = 0; token < choices; token++) {
+                const y = at(4, token), strong = token === best || token === target;
+                if (labelled(token)) text(ctx, outputName(token), nameX, y, { size: 11, mono: true, color: strong ? colors.ink : colors.muted, weight: strong ? 700 : 400 });
+                if (!probabilities) continue;
+                const length = Math.max(1, full * probabilities[token] / probabilities[best]);
+                ctx.fillStyle = token === best ? colors.ink : colors.bar;
+                ctx.fillRect(barX, y - Math.min(7, rowH * 0.6) / 2, length, Math.min(7, rowH * 0.6));
+                if (strong && labelled(token)) {
+                    const note = narrow ? "" : token === target ? " actual" : "";
+                    text(ctx, `${Math.round(probabilities[token] * 100)}%${note}`, barX + length + 6, y, { size: 11, color: colors.ink, weight: 600 });
+                }
+            }
+            regions.push({
+                x: xs[4], y: at(4, 0) - rowH / 2, cellW: w - xs[4] - 6, cellH: rowH, rows: choices, columns: 1,
+                describe: token => {
+                    if (!probabilities) return ["not computed yet", `next letter “${outputName(token)}”`];
+                    const actual = token === target ? " This is the actual next letter." : "";
+                    const logit = letter.logits ? ` Logit ${signed(letter.logits[token])}.` : "";
+                    return [percent(probabilities[token]), `next letter “${outputName(token)}”.${logit} ${strongest(3, token)}${actual}`];
+                }
+            });
+            return `Signal path for letter ${position + 1} of ${trace.letters.length}, after ${prefixText(trace, position)}, with the weights before the update.` +
+                (shown("mlp_hidden") ? ` ${on} of ${hidden.length} hidden units are on.` : "") +
+                (best >= 0 ? ` Best guess: ${outputName(best)}, ${percent(probabilities[best])}.` : "");
+        }
+
+        function drawAttention(ctx, w, h, view, regions) {
+            const { trace, position, stage } = view, size = trace.letters.length;
+            const heads = trace.letters.at(-1)?.attention?.length;
+            if (!heads) return message(ctx, w, h, "This snapshot does not include attention probabilities.");
+            const missing = trace.letters.some(letter => !letter.attention);
+            const footer = legend(ctx, [
+                { label: "0 to 100% of attention, one scale for all heads", swatch: 81, paint: ramp(ctx, amountColor) },
+                { label: missing ? "outline = not in this snapshot" : "outline = not computed yet", swatch: 10, paint: (x, y) => {
+                    ctx.strokeStyle = colors.outline; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y - 4.5, 9, 9);
+                } }
+            ], w, h);
+            const columns = Math.min(2, heads), rows = Math.ceil(heads / columns), slotW = (w - 24) / columns, slotH = (h - footer - 4) / rows;
+            const cell = Math.min((slotW - 40) / size, (slotH - 42) / size), box = cell * size;
+            const everyColumn = Math.ceil(9 / cell), everyRow = Math.ceil(12 / cell);
+            const available = trace.letters.map((letter, row) => letter.attention && (row < position || stage >= stageIndex.attention));
+            for (let head = 0; head < heads; head++) {
+                const ox = 12 + head % columns * slotW + 28, oy = Math.floor(head / columns) * slotH + 38;
+                text(ctx, `Head ${head + 1}`, ox, oy - 27, { color: colors.ink, size: 13, weight: 600 });
+                trace.letters.forEach((letter, index) => {
+                    const name = inputName(letter.tokenId), current = index === position;
+                    const clear = every => index % every === 0 && Math.abs(index - position) >= every;
+                    if (current || clear(everyColumn)) text(ctx, name, ox + (index + 0.5) * cell, oy - 9, { align: "center", mono: true, size: 11 });
+                    if (current || clear(everyRow)) {
+                        text(ctx, name, ox - 12, oy + (index + 0.5) * cell, {
+                            align: "center", mono: true, size: 11, color: current ? colors.accent : colors.muted, weight: current ? 700 : 400
+                        });
+                    }
+                    for (let source = 0; source <= index; source++) {
+                        const x = ox + source * cell, y = oy + index * cell, gap = Math.min(1, cell * 0.08);
+                        const share = available[index] && index <= position ? letter.attention[head][source] : null;
+                        if (share === null) {
+                            ctx.strokeStyle = colors.outline; ctx.lineWidth = Math.min(1, cell * 0.1);
+                            ctx.strokeRect(x + gap + 0.5, y + gap + 0.5, cell - 2 * gap - 1, cell - 2 * gap - 1);
+                            continue;
+                        }
+                        ctx.fillStyle = amountColor(share);
+                        ctx.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
+                        if (index > 0 && cell > 24 && share === Math.max(...letter.attention[head])) {
+                            text(ctx, String(Math.round(share * 100)), x + cell / 2, y + cell / 2, {
+                                align: "center", weight: 600, color: numberColor(share)
+                            });
+                        }
+                    }
+                });
+                if (available[position]) {
+                    ctx.strokeStyle = colors.accent; ctx.lineWidth = 1.5;
+                    ctx.strokeRect(ox, oy + position * cell, (position + 1) * cell, cell);
+                }
+                regions.push({
+                    x: ox, y: oy, cellW: cell, cellH: cell, rows: size, columns: size,
+                    describe: (row, column) => {
+                        const reader = inputName(trace.letters[row].tokenId), source = inputName(trace.letters[column].tokenId);
+                        const where = `head ${head + 1}: letter ${row + 1}, ${reader}, reading letter ${column + 1}, ${source}`;
+                        if (column > row) return ["hidden", `${where}. A letter cannot read what comes later.`];
+                        if (!trace.letters[row].attention) return ["not included", where];
+                        if (row > position || !available[row]) return ["not computed yet", where];
+                        return [percent(trace.letters[row].attention[head][column]), where];
+                    }
+                });
+            }
+            return `Attention of ${heads} heads over ${size} letters, with the weights before the update${missing ? "; earlier letters are not included in this snapshot" : ""}.`;
+        }
+
+        // Follows the replay until the reader picks a tab.
+        let pickedWeightMode = null;
+        const weightMode = ({ stage, trace }) => pickedWeightMode
+            ?? (stage === stageIndex.backward ? "gradient" : stage === stageIndex.adam && trace.after ? "update" : "weight");
+        // The record already holds the result, but a replay must not show it before the step that produced it.
+        function notReached(mode, stage) {
+            if (mode === "update" && stage < stageIndex.adam) return "No update yet at this step. Adam moves the weights after backpropagation.";
+            if (mode === "gradient" && stage < stageIndex.backward) return "No gradient yet at this step. Backpropagation runs after the loss.";
+            return null;
+        }
+        const weightScales = {
+            weight: [0.25, 0.5, 1, 2, 4, 8],
+            update: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1],
+            gradient: [0.0001, 0.001, 0.01, 0.03, 0.1, 0.3, 1, 3, 10]
+        };
+        // Which matrices the current operation multiplies by; the ones in use get the accent outline.
+        const matricesInUse = {
+            embed: ["wte", "wpe"], qkv: ["layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv"], residual: ["layer0.attn_wo"],
+            mlp_hidden: ["layer0.mlp_fc1"], mlp_output: ["layer0.mlp_fc2"], logits: ["lm_head"]
+        };
+
+        function weightName(name, row, column) {
+            const letter = () => `“${row === payload.token_chars?.length ? "start / end" : tokenText(payload, row)}”`;
+            const place = {
+                wte: () => `${letter()}, value ${column + 1}`,
+                wpe: () => `position ${row + 1}, value ${column + 1}`,
+                "layer0.mlp_fc1": () => `value ${column + 1} to hidden unit ${row + 1}`,
+                "layer0.mlp_fc2": () => `hidden unit ${column + 1} to value ${row + 1}`,
+                lm_head: () => `value ${column + 1} to ${letter()}`
+            }[name];
+            return `${matrixLabel(name)}: ${place ? place() : `value ${column + 1} to ${row + 1}`}`;
+        }
+
+        function describeMoves(ranking) {
+            const step = payload.snapshot.step, name = payload.input_text ? `“${payload.input_text}”` : `Update ${step}`;
+            if (!ranking.moved) return [`${name} did not move any weight.`];
+            if (ranking.tied) {
+                return [`${count(ranking.equal)} of ${count(ranking.total)} weights moved by the same step, ${number(ranking.largest)}, so none stands out.`,
+                    step === 1 ? "Adam's first step is the same size for every weight that has a gradient." : ""];
+            }
+            const byMatrix = {}, byUnit = {};
+            ranking.top.forEach(move => {
+                byMatrix[move.name] = (byMatrix[move.name] ?? 0) + 1;
+                if (move.name === "layer0.mlp_fc1") byUnit[move.row] = (byUnit[move.row] ?? 0) + 1;
+            });
+            const order = object => Object.entries(object).sort((left, right) => right[1] - left[1]);
+            const lines = [`${name} moved ${order(byMatrix).slice(0, 3).map(([key, total]) => `${matrixLabel(key)} (${total})`).join(", ")} the most.`];
+            const [unitRow, inUnit] = order(byUnit)[0] ?? [];
+            if (inUnit >= 4) lines.push(`${inUnit} of the ${byMatrix["layer0.mlp_fc1"]} moves in MLP in belong to hidden unit ${Number(unitRow) + 1}.`);
+            return lines;
+        }
+
+        function drawWeights(ctx, w, h, view, regions) {
+            const { trace, position, stage } = view, mode = weightMode(view), waiting = notReached(mode, stage);
+            if (waiting) return message(ctx, w, h, waiting);
+            if (!trace.tensors) return drawSurfaces(ctx, w, h, mode, stage >= stageIndex.adam, regions);
+            const { before, after, gradient } = trace.tensors, updated = stage >= stageIndex.adam;
+            const ranking = rankUpdates(trace), marked = updated && mode !== "gradient" && !ranking.tied;
+            const cellValue = {
+                weight: (name, r, c) => (updated ? after : before)[name][r][c],
+                update: (name, r, c) => after[name][r][c] - before[name][r][c],
+                gradient: (name, r, c) => gradient[name][r][c]
+            }[mode];
+            // Set at the 99th percentile so one outlier cannot dim the rest; the legend says "or more".
+            trace.scales ??= {};
+            const scale = trace.scales[`${mode}${updated}`] ??= niceScale((() => {
+                const sizes = weightNames.flatMap(name => before[name].flatMap((row, r) => row.map((_, c) => Math.abs(cellValue(name, r, c))))).sort((a, b) => a - b);
+                return sizes[Math.floor(sizes.length * 0.99)];
+            })(), weightScales[mode], 1.05);
+            const unitLabel = { weight: updated ? "weight after the update" : "weight before the update", update: "change in this update", gradient: "gradient of the loss" }[mode];
+            const items = [{
+                label: `−${scale} to +${scale} or more, ${unitLabel}`, swatch: 81, paint: ramp(ctx, share => signColor(share * 2 - 1, 1))
+            }];
+            if (marked && ranking.top.length) items.push({
+                label: `moved most in update ${count(payload.snapshot.step)}: ${ranking.top.length} of ${count(ranking.total)} (top 1%)`, swatch: 10,
+                paint: (x, y) => { ctx.strokeStyle = colors.ink; ctx.lineWidth = 1.5; ctx.strokeRect(x, y - 5, 10, 10); }
+            });
+            const footer = legend(ctx, items, w, h);
+
+            const narrow = w < 560, inner = w - 36;
+            const layout = narrow
+                ? [["wte", "wpe", "lm_head"], ["layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv", "layer0.attn_wo"], ["layer0.mlp_fc1"], ["layer0.mlp_fc2"]]
+                : [["wte", "wpe", "layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv", "layer0.attn_wo", "lm_head"], ["layer0.mlp_fc1", "layer0.mlp_fc2"]];
+            // MLP in is stored as 64 rows of 16; it is drawn on its side so both MLP matrices share the hidden-unit axis.
+            const turned = name => name === "layer0.mlp_fc1";
+            const spanOf = name => turned(name) ? [before[name][0].length, before[name].length] : [before[name].length, before[name][0].length];
+            const tall = layout.map(row => Math.max(...row.map(name => spanOf(name)[0])));
+            const wide = layout.map(row => row.reduce((sum, name) => sum + spanOf(name)[1], 0));
+            const notes = describeMoves(ranking), noteSpace = narrow ? 54 : 0, labelSpace = 24;
+            const cell = Math.min(
+                ...layout.map((row, index) => (inner - (row.length - 1) * 12) / wide[index]),
+                (h - footer - noteSpace - layout.length * labelSpace - 8) / tall.reduce((sum, rows) => sum + rows, 0)
+            );
+            const using = matricesInUse[stageNames[stage]] ?? [], place = {};
+            let y = labelSpace;
+            layout.forEach((row, rowIndex) => {
+                const space = row.length > 1 ? Math.min(28, (inner - wide[rowIndex] * cell) / (row.length - 1)) : 0;
+                let x = 18;
+                row.forEach(name => {
+                    const [rows, columns] = spanOf(name), gap = Math.min(0.8, cell * 0.14);
+                    place[name] = { x, y };
+                    const title = narrow && row.length === 4 ? matrixLabel(name).replace("attention ", "") : matrixLabel(name);
+                    text(ctx, title, x, y - 11, { color: using.includes(name) ? colors.accent : colors.ink });
+                    for (let r = 0; r < rows; r++) {
+                        for (let c = 0; c < columns; c++) {
+                            const value = turned(name) ? cellValue(name, c, r) : cellValue(name, r, c);
+                            ctx.fillStyle = signColor(value, scale);
+                            ctx.fillRect(x + c * cell, y + r * cell, cell - gap, cell - gap);
+                        }
+                    }
+                    if (using.includes(name)) {
+                        const only = { wte: trace.letters[position].tokenId, wpe: position }[name];
+                        ctx.strokeStyle = colors.accent; ctx.lineWidth = 1.5;
+                        ctx.strokeRect(x - 1.5, y + (only ?? 0) * cell - 1.5, columns * cell + 2, (only === undefined ? rows : 1) * cell + 2);
+                    }
+                    regions.push({
+                        x, y, cellW: cell, cellH: cell, rows, columns,
+                        describe: (r, c) => {
+                            const [row, column] = turned(name) ? [c, r] : [r, c];
+                            const old = before[name][row][column], now = after[name][row][column], slope = gradient[name][row][column];
+                            const facts = [
+                                mode !== "weight" && `Weight ${signed(old)}${updated ? ` → ${signed(now)}` : ""}`,
+                                updated && mode !== "update" && `moved ${signed(now - old)}`,
+                                stage >= stageIndex.backward && mode !== "gradient" && `gradient ${signed(slope)}`
+                            ].filter(Boolean).join(", ");
+                            const value = { weight: updated ? `${signed(old)} → ${signed(now)}` : signed(old), update: signed(now - old), gradient: signed(slope) }[mode];
+                            return [value, `${weightName(name, row, column)}.${facts ? ` ${facts[0].toUpperCase()}${facts.slice(1)}.` : ""}`];
+                        }
+                    });
+                    x += columns * cell + space;
+                });
+                y += tall[rowIndex] * cell + labelSpace;
+            });
+            if (marked) {
+                ctx.strokeStyle = colors.ink; ctx.lineWidth = Math.min(1.5, cell * 0.25);
+                ranking.top.forEach(({ name, row, column }) => {
+                    const [r, c] = turned(name) ? [column, row] : [row, column];
+                    ctx.strokeRect(place[name].x + c * cell - 0.4, place[name].y + r * cell - 0.4, cell, cell);
+                });
+            }
+            if (updated) {
+                // The short matrices leave room under them, beside the two 27-row ones.
+                const x = narrow ? 18 : place.wpe.x, right = narrow ? w - 18 : place.lm_head.x - 14;
+                const noteTop = narrow ? y - labelSpace + 14 : place.wpe.y + 16 * cell + 16, room = narrow ? noteSpace : 11 * cell - 8;
+                notes.filter(Boolean).flatMap((note, index) => wrapText(ctx, note, right - x, { size: 12 }).map(part => [part, index]))
+                    .slice(0, Math.max(1, Math.floor(room / 17)))
+                    .forEach(([part, index], row) => text(ctx, part, x, noteTop + row * 17, { size: 12, color: index ? colors.muted : colors.ink }));
+            }
+            return `${count(ranking.total)} weights in nine matrices, showing the ${unitLabel}.${updated ? ` ${notes.join(" ")}` : ""}`;
+        }
+
+        // Older snapshots carry only 8 × 8 block averages of some matrices.
+        function drawSurfaces(ctx, w, h, mode, updated, regions) {
+            const surfaces = Object.entries(payload.snapshot.surfaces ?? {});
+            if (!surfaces.length || mode === "gradient") {
+                return message(ctx, w, h, `This snapshot does not include ${mode === "gradient" ? "per-weight gradients" : "the weights"}.`);
+            }
+            const note = "Block averages only. They hide most of the movement; this snapshot does not include every weight.";
+            const footer = legend(ctx, [{ label: `− to +, each matrix on its own scale, ${mode === "update" ? "change in this update" : `weight ${updated ? "after" : "before"} the update`}`, swatch: 81, paint: ramp(ctx, share => signColor(share * 2 - 1, 1)) }], w, h);
+            const lines = wrapText(ctx, note, w - 36);
+            lines.forEach((part, index) => text(ctx, part, 18, 12 + index * 17));
+            const top = 12 + lines.length * 17, columns = Math.min(surfaces.length, Math.max(2, Math.floor((w - 24) / 150))), rows = Math.ceil(surfaces.length / columns);
+            const slotW = (w - 24) / columns, slotH = (h - top - footer) / rows, box = Math.min(slotW - 16, slotH - 32);
+            surfaces.forEach(([name, surface], index) => {
+                // The file holds the averages after the update; subtracting the change gives the ones before it.
+                const matrix = mode === "update" ? surface.delta : updated ? surface.weight
+                    : surface.weight.map((row, r) => row.map((value, c) => value - (surface.delta[r]?.[c] ?? 0)));
+                const scale = largest(matrix.flat().map(Math.abs), 1e-12);
+                const x = 18 + index % columns * slotW, y = top + Math.floor(index / columns) * slotH + 24;
+                const cellW = box / matrix[0].length, cellH = box / matrix.length;
+                text(ctx, matrixLabel(name), x, y - 11, { color: colors.ink });
+                matrix.forEach((row, r) => row.forEach((value, c) => {
+                    ctx.fillStyle = signColor(value, scale);
+                    ctx.fillRect(x + c * cellW, y + r * cellH, cellW * 0.92, cellH * 0.92);
+                }));
+                regions.push({
+                    x, y, cellW, cellH, rows: matrix.length, columns: matrix[0].length,
+                    describe: (r, c) => [signed(matrix[r][c]), `${matrixLabel(name)}: average of block ${r + 1}, ${c + 1}`]
+                });
+            });
+            return note;
+        }
+
+        function drawLearning(ctx, w, h, view, regions) {
+            const { stage } = view, snapshot = payload.snapshot;
+            const measured = payload.history, current = measured.at(-1)?.step === snapshot.step;
+            // The replayed update joins the curve only once its loss has been computed.
+            const entries = current && stage < stageIndex.mean_loss ? measured.slice(0, -1) : measured;
+            const losses = entries.map(entry => entry.loss), average = movingAverage(losses);
+            const choices = view.trace.letters.at(-1)?.probabilities?.length ?? 27, guess = Math.log(choices);
+            // Events are found after an update, so the replayed one keeps its own until Adam.
+            const events = payload.events.filter(event => Number.isFinite(event.step) && (event.step !== snapshot.step || stage >= stageIndex.adam));
+            const after = current && stage >= stageIndex.next && Number.isFinite(snapshot.loss_after) ? snapshot.loss_after : null;
+
+            const x0 = 40, x1 = w - 72, y1 = Math.round(h * 0.5);
+            const caption = after === null ? "" : `“${payload.input_text}”: ${snapshot.loss.toFixed(2)} → ${after.toFixed(2)}`;
+            const guessLabel = `random guessing ${guess.toFixed(2)}`, guessWidth = measure(ctx, guessLabel);
+            const twoLines = measure(ctx, caption, { size: 13, weight: 600 }) + guessWidth + 80 > w;
+            const y0 = twoLines ? 44 : 26;
+            if (caption) text(ctx, caption, 18, 10, { size: 13, weight: 600, color: colors.ink });
+            text(ctx, guessLabel, w - 18, twoLines ? 28 : 10, { align: "right" });
+            line(ctx, w - 18 - guessWidth - 26, twoLines ? 28 : 10, w - 18 - guessWidth - 6, twoLines ? 28 : 10, colors.edge, 1.5);
+
+            const extent = [...losses, guess, ...(after === null ? [] : [after])];
+            const low = Math.min(2, Math.floor(-largest(extent.map(loss => -loss)) * 2) / 2), high = Math.max(4, Math.ceil(largest(extent) * 2) / 2);
+            const slots = Math.max(20, measured.length), slot = (x1 - x0) / slots;
+            const X = index => x0 + (index + 0.5) * slot, Y = loss => y1 - (y1 - y0) * (loss - low) / (high - low);
+            const every = Math.max(1, Math.ceil((high - low) / 5));
+            for (let index = 0; index <= Math.floor((high - Math.ceil(low)) / every); index++) {
+                const tick = Math.ceil(low) + index * every;
+                line(ctx, x0, Y(tick), x1, Y(tick), colors.grid);
+                text(ctx, String(tick), x0 - 8, Y(tick), { align: "right" });
+            }
+            line(ctx, x0, Y(guess), x1, Y(guess), colors.edge, 1.5);
+            if (!entries.length) {
+                const synthetic = payload.provenance?.source === "synthetic-demo";
+                const reason = measured.length ? "loss not computed yet at this step" : synthetic ? "Run an update to start the curve." : "Loss history is not in this snapshot.";
+                wrapText(ctx, reason, x1 - x0 - 8, { size: 13 }).forEach((part, index) =>
+                    text(ctx, part, (x0 + x1) / 2, Y(guess) + 24 + index * 17, { align: "center", size: 13 })
+                );
+            } else {
+                ctx.fillStyle = `${colors.muted}b0`;
+                const size = Math.max(1.3, Math.min(3, slot * 0.4));
+                losses.forEach((loss, index) => { ctx.beginPath(); ctx.arc(X(index), Y(loss), size, 0, Math.PI * 2); ctx.fill(); });
+                ctx.beginPath();
+                average.forEach((value, index) => index ? ctx.lineTo(X(index), Y(value)) : ctx.moveTo(X(index), Y(value)));
+                ctx.strokeStyle = colors.ink; ctx.lineWidth = 2; ctx.stroke();
+                const last = entries.length - 1;
+                text(ctx, average[last].toFixed(2), x1 + 8, Y(average[last]), { color: colors.ink, weight: 600, size: 13 });
+                text(ctx, `avg of ${Math.min(50, entries.length)}`, x1 + 8, Y(average[last]) + 15, { size: 11 });
+                if (current && last === measured.length - 1) {
+                    if (after !== null) {
+                        line(ctx, X(last), Y(losses[last]), X(last), Y(after), colors.ink, 1.5);
+                        dot(ctx, X(last), Y(after), 3.5, colors.panel, colors.ink);
+                    }
+                    dot(ctx, X(last), Y(losses[last]), 4, colors.accent);
+                }
+            }
+            if (measured.length) {
+                const label = `update ${count(measured.at(-1).step)}`, first = count(measured[0].step);
+                const clear = x0 + measure(ctx, first) + 14 + measure(ctx, label);
+                if (measured.length > 1) {
+                    text(ctx, first, x0, y1 + 14);
+                    text(ctx, label, Math.min(x1, Math.max(clear, X(measured.length - 1) + measure(ctx, label) / 2)), y1 + 14, { align: "right" });
+                } else text(ctx, label, x0, y1 + 14);
+            }
+            if (entries.length) {
+                regions.push({
+                    x: x0, y: y0, cellW: slot, cellH: y1 - y0, rows: 1, columns: entries.length,
+                    describe: (_, index) => {
+                        const entry = entries[index], next = Number.isFinite(entry.loss_after) && (after !== null || entry.step !== snapshot.step) ? ` ${entry.loss_after.toFixed(3)} after the update.` : "";
+                        return [`loss ${entry.loss.toFixed(3)}`, `Update ${count(entry.step)}${entry.input_text ? `, “${entry.input_text}”` : ""}.${next} Average of the last ${Math.min(50, index + 1)}: ${average[index].toFixed(3)}.`];
+                    }
+                });
+            }
+
+            let y = y1 + 34;
+            if (events.length) {
+                const latest = events.at(-1);
+                const where = [latest.kind.replaceAll("_", " "), matrixLabel(latest.tensor ?? "")].filter(Boolean).join(", ");
+                const parts = wrapText(ctx, `Latest event: ${where}, update ${latest.step}, z ${Number(latest.robust_score || 0).toFixed(1)}`, w - 36);
+                parts.forEach((part, index) => text(ctx, part, 18, y + index * 15, { color: colors.ink }));
+                regions.push({
+                    x: 18, y: y - 8, cellW: (w - 36) / events.length, cellH: 16 * parts.length, rows: 1, columns: events.length,
+                    describe: (_, index) => [String(events[index].kind ?? "event").replaceAll("_", " "),
+                        `${matrixLabel(events[index].tensor ?? "")}, ${events[index].metric ?? ""}, update ${events[index].step}, z ${Number(events[index].robust_score || 0).toFixed(2)}`]
+                });
+                y += 15 * parts.length + 5;
+            }
+            const stats = snapshot.group_stats ?? {};
+            const names = [...weightNames, ...Object.keys(stats)].filter((name, index, all) => all.indexOf(name) === index && Number.isFinite(stats[name]?.delta?.rms));
+            if (!names.length) return "Loss per update.";
+            const ready = stage >= stageIndex.adam, rowH = Math.min(22, (h - y - 16) / names.length);
+            const stepX = w - 78, gradX = w - 18, sparkX = 104, sparkEnd = stepX - 52, learned = stage >= stageIndex.backward;
+            const heading = ["step by matrix, one scale", "step by matrix"].find((title, index) => index || 18 + measure(ctx, title, { weight: 600 }) < stepX - 40);
+            text(ctx, heading, 18, y, { color: colors.ink, weight: 600 });
+            text(ctx, "step", stepX, y, { align: "right" });
+            text(ctx, "gradient", gradX, y, { align: "right" });
+            const tracked = entries.filter(entry => entry.group_stats && (ready || entry.step !== snapshot.step));
+            const peak = largest(tracked.map(entry => largest(names.map(name => entry.group_stats[name]?.delta?.rms ?? 0))), 1e-12);
+            names.forEach((name, index) => {
+                const rowY = y + 14 + (index + 0.5) * rowH - 3;
+                text(ctx, matrixLabel(name), 18, rowY, { size: 11 });
+                if (tracked.length > 1 && sparkEnd - sparkX > 24) {
+                    ctx.beginPath();
+                    tracked.forEach((entry, item) => {
+                        const px = sparkX + (sparkEnd - sparkX) * item / (tracked.length - 1);
+                        const py = rowY + rowH * 0.4 - rowH * 0.8 * (entry.group_stats[name]?.delta?.rms ?? 0) / peak;
+                        if (item) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+                    });
+                    ctx.strokeStyle = colors.bar; ctx.lineWidth = 1.2; ctx.stroke();
+                }
+                const gradient = stats[name].gradient?.rms;
+                text(ctx, ready ? number(stats[name].delta.rms) : "–", stepX, rowY, { size: 11, align: "right", mono: true, color: colors.ink });
+                text(ctx, learned && Number.isFinite(gradient) ? number(gradient) : "–", gradX, rowY, { size: 11, align: "right", mono: true, color: colors.ink });
+            });
+            regions.push({
+                x: 14, y: y + 11, cellW: w - 28, cellH: rowH, rows: names.length, columns: 1,
+                describe: index => {
+                    const { delta, gradient } = stats[names[index]];
+                    const step = ready ? number(delta.rms) : "not computed yet";
+                    const slope = !learned ? "not computed yet" : Number.isFinite(gradient?.rms) ? number(gradient.rms) : "not included";
+                    return [matrixLabel(names[index]), `Update ${count(snapshot.step)}: typical step ${step}, typical gradient ${slope} (root mean square). The line is the step over all updates.`];
+                }
+            });
+            return entries.length
+                ? `Loss over ${count(entries.length)} updates. Latest ${losses.at(-1).toFixed(2)}, average ${average.at(-1).toFixed(2)}, random guessing ${guess.toFixed(2)}.`
+                : `${measured.length ? "The loss is not computed yet at this step." : "No loss history here."} Random guessing would score ${guess.toFixed(2)}.`;
+        }
+
+        // Which distribution the replay has reached: the latest letter with a softmax, or the updated model at the end.
+        function predictionAt(view) {
+            const { trace, position, stage } = view;
+            const before = trace.letters.at(-1)?.probabilities ?? null;
+            if (stage === stageIndex.next && trace.after) {
+                return { values: trace.after, before, position, note: `new weights, after ${prefixText(trace, position)}` };
+            }
+            const reached = stage >= stageIndex.softmax ? position : position - 1;
+            const values = trace.letters[reached]?.probabilities;
+            if (!values) return { values: null, position, note: "the first softmax has not run yet" };
+            return { values, before: null, position: reached, target: trace.letters[reached].targetId, note: `old weights, after ${prefixText(trace, reached)}` };
+        }
+
+        function drawPrediction(ctx, w, h, view, regions) {
+            const { values, before, target } = predictionAt(view);
+            if (!values) {
+                return message(ctx, w, h, view.trace.replayable ? "No prediction yet at this step." : "This snapshot does not include next-letter probabilities.");
+            }
+            const even = 1 / values.length, compared = before?.length === values.length ? before : null;
+            const order = values.map((value, index) => index).sort((left, right) => values[right] - values[left]), top = new Set(order.slice(0, 3));
+            const scale = niceScale(largest([...values, ...(compared ?? [])]), [0.1, 0.25, 0.5, 1]);
+            const mark = color => (x, y) => line(ctx, x + 1, y - 5, x + 1, y + 5, color, 1.6);
+            const footer = legend(ctx, [
+                { label: `even odds ${percent(even)}`, swatch: 2, paint: mark(colors.edge) },
+                ...(compared ? [{ label: "before this update", swatch: 2, paint: mark(colors.ink) }] : []),
+                ...(Number.isInteger(target) ? [{ label: "● actual next letter" }] : [])
+            ], w, h);
+            const x0 = 48, x1 = w - 62, y0 = 20, rowH = (h - y0 - footer) / values.length, X = share => x0 + (x1 - x0) * share / scale;
+            text(ctx, "0", x0, 9, { align: "center", size: 11 });
+            text(ctx, `${scale * 100}%`, x1, 9, { align: "center", size: 11 });
+            line(ctx, X(even), y0, X(even), h - footer, colors.edge);
+            const labelled = labelRows(values.length, rowH, [order[0], target]);
+            values.forEach((value, index) => {
+                const y = y0 + (index + 0.5) * rowH, best = index === order[0], actual = index === target;
+                if (labelled(index)) text(ctx, outputName(index), x0 - 10, y, { align: "right", mono: true, size: 11, color: best || actual ? colors.ink : colors.muted, weight: best || actual ? 700 : 400 });
+                if (actual) dot(ctx, 10, y, 3, colors.ink);
+                ctx.fillStyle = best ? colors.ink : colors.bar;
+                ctx.beginPath(); ctx.roundRect(x0, y - rowH * 0.32, Math.max(1.5, X(value) - x0), rowH * 0.64, [0, 2.5, 2.5, 0]); ctx.fill();
+                const edge = Math.max(X(value), compared ? X(compared[index]) : 0);
+                if (compared) {
+                    // Panel-colored where it crosses the best guess's bar, ink elsewhere, also right at the bar's end.
+                    const x = X(compared[index]), inside = best && x < X(value) - 1.6;
+                    line(ctx, x, y - rowH * 0.45, x, y + rowH * 0.45, inside ? colors.panel : colors.ink, 1.6);
+                }
+                if (labelled(index) && (top.has(index) || actual)) text(ctx, percent(value), edge + 7, y, { size: 11, color: colors.ink, weight: 600 });
+            });
+            regions.push({
+                x: 4, y: y0, cellW: w - 8, cellH: rowH, rows: values.length, columns: 1,
+                describe: index => [
+                    compared ? `${percent(compared[index])} → ${percent(values[index])}` : percent(values[index]),
+                    `Next letter “${outputName(index)}”, rank ${order.indexOf(index) + 1} of ${values.length}.${compared ? " Before and after this update." : ""}${index === target ? " This is the actual next letter." : ""}`
+                ]
+            });
+            return `Next letter with the ${compared ? "updated weights" : "weights before the update"}: ${order.slice(0, 3).map(index => `${outputName(index)} ${percent(values[index])}`).join(", ")}.`;
+        }
+
+        const draw = { signal: drawSignal, attention: drawAttention, weights: drawWeights, learning: drawLearning, prediction: drawPrediction };
+        const element = id => document.getElementById(id);
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const traces = new WeakMap(), importedRecords = new WeakSet(), regionsOf = {};
+        function currentTrace() {
+            if (!traces.has(payload)) traces.set(payload, buildTrace(payload));
+            return traces.get(payload);
+        }
+        function currentView() {
+            const trace = currentTrace();
+            return { trace, reveal: player.reveal, ...frameAt(trace, player.frame) };
+        }
+
+        function setText(id, value) {
+            if (element(id).textContent !== value) element(id).textContent = value;
+        }
+
+        function paintPanel(id, view = currentView()) {
+            const canvas = element(id), { ctx, width, height } = setupCanvas(canvas);
+            regionsOf[id] = [];
+            let summary;
+            try {
+                summary = draw[id](ctx, width, height, view, regionsOf[id]);
+            } catch (error) {
+                // One unreadable part of a file must not leave the previous picture standing in this panel or the next.
+                reportError(error);
+                regionsOf[id] = [];
+                canvas.width = 0;
+                const blank = setupCanvas(canvas);
+                summary = message(blank.ctx, blank.width, blank.height, "This panel could not be drawn from this data.");
+            }
+            if (document.body.classList.contains("unmeasured")) summary = `${describePanelSource(payload)}. ${summary}`;
+            if (!player.playing && canvas.getAttribute("aria-label") !== summary) canvas.setAttribute("aria-label", summary);
+        }
+
+        // Draws the current state once. Nothing repaints on its own: replaying, training, resizing and new data ask for it.
+        function paint() {
+            if (!payload?.snapshot) return;
+            const view = currentView();
+            updateChrome(view);
+            panels.forEach(id => paintPanel(id, view));
+            refreshInspector();
+        }
+        let paintRequest = 0;
+        function schedulePaint() {
+            paintRequest ||= requestAnimationFrame(() => { paintRequest = 0; paint(); });
+        }
+
+        // A message for the reader: seen in place of the step text until the next step, and spoken once.
+        let notice = null;
+        function notify(value) {
+            notice = value;
+            setText("training-message", value);
+            schedulePaint();
+        }
+
+        const stageLabels = {
+            token: "read the letter", embed: "look up its embedding", qkv: "make query, key and value", attention: "attend to earlier letters",
+            residual: "mix attention back in", mlp_norm: "normalize", mlp_hidden: "switch hidden units on", mlp_output: "write the MLP output",
+            logits: "score every next letter", softmax: "turn scores into odds", loss: "compare with the actual letter",
+            mean_loss: "average the loss", backward: "backpropagate the loss", adam: "move the weights (Adam)", next: "predict with the new weights"
+        };
+        function describeStep({ trace, position, stage }) {
+            const total = trace.letters.length, name = stageNames[stage];
+            if (!trace.replayable) return "This snapshot has no step-by-step record to replay.";
+            return stage < letterStages.length
+                ? `Letter ${position + 1} of ${total}, ${inputName(trace.letters[position].tokenId)}: ${stageLabels[name]}`
+                : `After all ${total} letters: ${stageLabels[name]}`;
+        }
+
+        function updateChrome(view) {
+            const { trace, position, stage } = view, snapshot = payload.snapshot, source = payload.provenance?.source;
+            const measured = source === "browser-training" || source === "python-training", prefix = prefixText(trace, position);
+            document.body.classList.toggle("unmeasured", !measured);
+            const badge = describePanelSource(payload);
+            document.querySelectorAll("[data-source]").forEach(item => { if (item.textContent !== badge) item.textContent = badge; });
+            setText("status", statusOverride || describeProvenance(payload, importedRecords.has(payload)));
+
+            // The header keeps pace with the replay: the update counts once applied, a loss shows once computed.
+            document.querySelectorAll("[data-stat]").forEach(item => { item.hidden = source === "synthetic-demo"; });
+            const updates = stage >= stageIndex.adam ? snapshot.step : snapshot.step - 1, known = stage >= stageIndex.mean_loss;
+            const recent = payload.history.filter(entry => known || entry.step !== snapshot.step).slice(-50).map(entry => entry.loss);
+            const average = recent.reduce((sum, loss) => sum + loss, 0) / recent.length;
+            const after = stage === stageIndex.next && Number.isFinite(snapshot.loss_after) ? ` → ${snapshot.loss_after.toFixed(2)}` : "";
+            setText("stat-updates", count(updates));
+            setText("stat-updates-label", updates === 1 ? "update" : "updates");
+            setText("stat-average", recent.length ? average.toFixed(2) : "–");
+            setText("stat-average-label", recent.length ? `loss, last ${recent.length}` : "average loss");
+            setText("stat-loss", known ? `${snapshot.loss.toFixed(2)}${after}` : "–");
+            setText("stat-loss-label", "loss on this name");
+
+            setText("signal-note", stage === stageIndex.backward && trace.letters[position]?.gradients
+                ? `loss gradient reaching each value of letter ${position + 1}`
+                : stage < stageIndex.softmax ? `before the update: reading ${prefix}`
+                    : `before the update: what drove the guess after ${prefix}`);
+            setText("weights-note", trace.tensors ? "every parameter is one cell" : "block averages, not every weight");
+            setText("prediction-note", predictionAt(view).note);
+            document.querySelectorAll("[data-weight-mode]").forEach(tab =>
+                tab.setAttribute("aria-pressed", String(tab.dataset.weightMode === weightMode(view)))
+            );
+
+            const last = trace.frames - 1, idle = !trace.replayable || training;
+            setText("play", player.playing ? "Pause" : "Play");
+            element("play").disabled = idle;
+            // aria-disabled, not disabled: a disabled button would drop the keyboard focus when the end is reached.
+            element("step-back").setAttribute("aria-disabled", String(idle || player.frame === 0));
+            element("step-forward").setAttribute("aria-disabled", String(idle || player.frame === last));
+            element("train-button").disabled = element("snapshot-file").disabled = training;
+            setText("train-many", training ? "Stop" : "Train 100 names");
+            setText("operation-status", notice ?? describeStep(view));
+            element("operation-status").classList.toggle("notice", notice !== null);
+            if (!training && !player.playing && player.frame === last) setText("prediction-readout", describePrediction(payload));
+            updateTimeline(view);
+        }
+
+        // The replay track: one block per letter, then one per update operation.
+        let timelineTrace = null;
+        function timelineGroups(trace) {
+            return [
+                ...trace.letters.map((letter, index) => ({ name: inputName(letter.tokenId), start: index * letterStages.length, length: letterStages.length })),
+                ...["Loss", "Backprop", "Adam", ...(trace.after ? ["Next"] : [])].map((name, index) => ({ name, start: trace.letters.length * letterStages.length + index, length: 1 }))
+            ];
+        }
+        function updateTimeline(view) {
+            const { trace } = view, track = element("timeline"), groups = timelineGroups(trace);
+            if (timelineTrace !== trace) {
+                timelineTrace = trace;
+                track.replaceChildren(...groups.map(group => {
+                    const block = document.createElement("span"), bar = document.createElement("i");
+                    block.className = group.length > 1 ? "letter" : "whole";
+                    block.append(group.name, bar);
+                    return block;
+                }));
+            }
+            const frame = trace.replayable ? player.frame : -1;
+            groups.forEach((group, index) => {
+                const block = track.children[index], done = Math.min(1, Math.max(0, (frame - group.start + 1) / group.length));
+                block.classList.toggle("now", frame >= group.start && frame < group.start + group.length);
+                block.lastChild.style.setProperty("--done", `${done * 100}%`);
+            });
+            track.setAttribute("aria-disabled", String(!trace.replayable || training));
+            track.setAttribute("aria-valuemin", "1");
+            track.setAttribute("aria-valuemax", String(trace.frames));
+            track.setAttribute("aria-valuenow", String(player.frame + 1));
+            track.setAttribute("aria-valuetext", describeStep(view));
+        }
+
+        // Replays the recorded update. The animation loop runs only while a step is being shown.
+        const player = { frame: 0, playing: false, reveal: 1, since: 0 };
+        const linkStages = ["residual", "mlp_hidden", "mlp_output", "logits"].map(name => stageIndex[name]);
+        let loopRequest = 0;
+        function stepTime() {
+            // A replay takes about 12 seconds whatever the name length; stepwise and slower with reduced motion.
+            return reducedMotion.matches ? 500 : Math.min(240, Math.max(70, 12000 / currentTrace().frames));
+        }
+        function showFrame(frame, animate = false) {
+            notice = null;
+            player.frame = Math.min(currentTrace().frames - 1, Math.max(0, frame));
+            player.since = performance.now();
+            const reveals = animate && !reducedMotion.matches && linkStages.includes(currentView().stage);
+            player.reveal = reveals ? 0 : 1;
+            paint();
+            if (player.playing || reveals) loopRequest ||= requestAnimationFrame(advance);
+        }
+        function advance(now) {
+            // Asked for before drawing, so that nothing that fails while drawing can leave the replay stuck.
+            loopRequest = requestAnimationFrame(advance);
+            const elapsed = (now - player.since) / stepTime(), last = currentTrace().frames - 1;
+            if (elapsed < 1) {
+                if (player.reveal < 1) { player.reveal = Math.max(0, elapsed); paintPanel("signal"); }
+            } else if (player.playing && player.frame < last) {
+                if (player.frame + 1 === last) player.playing = false;
+                showFrame(player.frame + 1, true);
+            } else {
+                player.playing = false;
+                if (player.reveal < 1) { player.reveal = 1; paint(); }
+            }
+            if (!player.playing && player.reveal === 1) {
+                cancelAnimationFrame(loopRequest);
+                loopRequest = 0;
+            }
+        }
+        function play() {
+            const last = currentTrace().frames - 1;
+            player.playing = last > 0;
+            showFrame(player.frame >= last ? 0 : player.frame, true);
+        }
+        function pause() {
+            player.playing = false;
+            showFrame(player.frame);
+        }
+        function moveTo(frame, animate = false) {
+            if (training || !currentTrace().replayable) return;
+            player.playing = false;
+            showFrame(frame, animate);
+        }
+
+        // Swaps in a new record: replayed from the first letter, or shown finished.
+        function showPayload(next, { replay = false } = {}) {
+            // Read it completely first: if that fails, the page keeps what it was showing.
+            traces.set(next, buildTrace(next));
+            payload = next;
+            notice = null;
+            pickedWeightMode = replay ? null : pickedWeightMode;
+            player.playing = false;
+            player.reveal = 1;
+            player.frame = currentTrace().frames - 1;
+            if (replay && !reducedMotion.matches && currentTrace().replayable) {
+                setText("prediction-readout", "");
+                player.frame = 0;
+                play();
+            } else schedulePaint();
+        }
+        // True while the reader is replaying or has stepped back, so live data should not replace what they look at.
+        function inspecting() {
+            return player.playing || player.frame < currentTrace().frames - 1;
+        }
+
+        // The same readout for pointer and keyboard. Values are looked up in the regions the panels just drew.
+        const inspector = { id: null, cell: null, point: null };
+        const cursors = {};
+        function cellAt(id, clientX, clientY) {
+            const bounds = element(id).getBoundingClientRect(), x = (clientX - bounds.left) / unit, y = (clientY - bounds.top) / unit;
+            const regions = regionsOf[id] ?? [];
+            for (let index = regions.length - 1; index >= 0; index--) {
+                const region = regions[index];
+                const column = Math.floor((x - region.x) / region.cellW), row = Math.floor((y - region.y) / region.cellH);
+                if (row >= 0 && column >= 0 && row < region.rows && column < region.columns) return { index, row, column };
+            }
+            return null;
+        }
+        function hideReadout() {
+            element("tooltip").hidden = element("cursor").hidden = true;
+        }
+        function hideInspector() {
+            inspector.id = null;
+            hideReadout();
+        }
+        // Remembers where the reader points even when nothing is drawn there, so a later step can fill it in.
+        function showInspector(id, cell, point = null) {
+            Object.assign(inspector, { id, cell, point });
+            const region = regionsOf[id]?.[cell?.index];
+            if (!region || !(cell.row >= 0 && cell.column >= 0 && cell.row < region.rows && cell.column < region.columns)) return hideReadout();
+            const [value, detail] = region.describe(cell.row, cell.column);
+            setText("tooltip-value", value);
+            setText("tooltip-detail", detail);
+            const bounds = element(id).getBoundingClientRect(), tooltip = element("tooltip"), cursor = element("cursor");
+            const left = bounds.left + (region.x + cell.column * region.cellW) * unit, top = bounds.top + (region.y + cell.row * region.cellH) * unit;
+            const width = region.cellW * unit, height = region.cellH * unit;
+            cursor.hidden = tooltip.hidden = false;
+            Object.assign(cursor.style, { left: `${left - 2}px`, top: `${top - 2}px`, width: `${width + 4}px`, height: `${height + 4}px` });
+            const x = point ? point.x : left + width / 2, y = point ? point.y : top + height / 2, gap = 14 * unit;
+            const box = tooltip.getBoundingClientRect();
+            tooltip.style.left = `${Math.max(4, x + gap + box.width > window.innerWidth ? x - gap - box.width : x + gap)}px`;
+            tooltip.style.top = `${Math.max(4, y + gap + box.height > window.innerHeight ? y - gap - box.height : y + gap)}px`;
+            if (!point && !player.playing) setText("value-readout", `${value}. ${detail}`);
+        }
+        function refreshInspector() {
+            if (!inspector.id) return;
+            const { id, cell, point } = inspector;
+            showInspector(id, point ? cellAt(id, point.x, point.y) : cell, point);
+        }
+        function moveCursor(id, key) {
+            const regions = regionsOf[id] ?? [];
+            if (!regions.length) return;
+            const cell = { index: 0, row: 0, column: 0, ...cursors[id] };
+            cell.index = Math.min(cell.index, regions.length - 1);
+            const region = regions[cell.index];
+            const enter = index => Object.assign(cell, { index: Math.min(regions.length - 1, Math.max(0, index)), row: 0, column: 0 });
+            const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[key];
+            if (key === "Home") enter(0);
+            else if (key === "End") enter(regions.length - 1);
+            else if (step && inspector.id === id && !inspector.point) {
+                const row = cell.row + step[0], column = cell.column + step[1];
+                if (row >= 0 && column >= 0 && row < region.rows && column < region.columns) Object.assign(cell, { row, column });
+                else enter(cell.index + step[0] + step[1]);
+            }
+            cell.row = Math.max(0, Math.min(cell.row, regions[cell.index].rows - 1));
+            cell.column = Math.max(0, Math.min(cell.column, regions[cell.index].columns - 1));
+            cursors[id] = cell;
+            showInspector(id, cell);
+        }
+        panels.forEach(id => {
+            const canvas = element(id);
+            const point = event => showInspector(id, cellAt(id, event.clientX, event.clientY), { x: event.clientX, y: event.clientY });
+            canvas.addEventListener("pointermove", point);
+            canvas.addEventListener("pointerdown", point);
+            // Lifting a finger also "leaves"; a tapped value stays until the next tap, a scroll or Escape.
+            canvas.addEventListener("pointerleave", event => { if (inspector.point && event.pointerType !== "touch") hideInspector(); });
+            canvas.addEventListener("focus", () => { if (canvas.matches(":focus-visible")) moveCursor(id); });
+            canvas.addEventListener("blur", hideInspector);
+            canvas.addEventListener("keydown", event => {
+                if (event.key === "Escape") hideInspector();
+                else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+                    event.preventDefault();
+                    moveCursor(id, event.key);
+                }
+            });
+        });
+        document.addEventListener("pointerdown", event => { if (event.target.tagName !== "CANVAS") hideInspector(); });
+        // Focusing a panel can itself scroll the page, so a keyboard cursor moves along instead of closing.
+        window.addEventListener("scroll", () => inspector.point ? hideInspector() : refreshInspector(), { passive: true });
+
+        const track = element("timeline");
+        const frameUnder = event => {
+            const groups = timelineGroups(currentTrace()), blocks = [...track.children].map(block => block.getBoundingClientRect());
+            const index = blocks.findLastIndex(box => event.clientX >= box.left);
+            if (index < 0) return 0;
+            const share = Math.min(0.999, (event.clientX - blocks[index].left) / blocks[index].width);
+            return groups[index].start + Math.floor(share * groups[index].length);
+        };
+        track.addEventListener("pointerdown", event => { track.setPointerCapture(event.pointerId); moveTo(frameUnder(event)); });
+        track.addEventListener("pointermove", event => { if (track.hasPointerCapture(event.pointerId)) moveTo(frameUnder(event)); });
+        track.addEventListener("keydown", event => {
+            const jump = {
+                ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: letterStages.length, PageDown: -letterStages.length,
+                Home: -Infinity, End: Infinity
+            }[event.key];
+            if (!jump) return;
+            event.preventDefault();
+            moveTo(player.frame + jump, Math.abs(jump) === 1);
+        });
+        element("play").addEventListener("click", () => player.playing ? pause() : play());
+        [["step-back", -1], ["step-forward", 1]].forEach(([id, change]) => element(id).addEventListener("click", () => {
+            if (element(id).getAttribute("aria-disabled") === "true") return;
+            moveTo(player.frame + change, change > 0);
+            setText("training-message", describeStep(currentView()));
+        }));
+        document.querySelectorAll("[data-weight-mode]").forEach(tab => tab.addEventListener("click", () => {
+            pickedWeightMode = tab.dataset.weightMode;
+            paint();
+        }));
+
+        // 1,000 names sampled from input.txt, so continuous training works without reading any file.
+        const trainingNames = `
+            nang aveera afiyah saga emiliya donathan dea blain ryenne astor oziel sae ziggy liona areli marsden jonathan aislin ailed arnoldo daunte dequan
+            kortnee mazen ahlayah mabry corwin rhylie neriyah rana linleigh johany dawan kamdyn marleyah emmy tela yorleny abbey sephora tavia brynnley raina joon
+            heiress emmilou britton dari shamaria haven assan armanie jaleeyah aryahi isacc waylynn hibah md eliyanna taylore alexandar rosendo kasper leonel aziz
+            jakorey annelle love eylan tylah mulki millie zaylee yaqoub issabela maleeyah clea raydin anberlin alianna norrin delina shyanne evangeline anny xayn
+            dereon yeshia ashvik jaleiyah emmilynn karalee naija urie iza caila jadesola inaaya damacio olsen ellianah raneem persephanie negan andros mera
+            nahliyah carlee lejuan roseleigh donald caisley katiya jalaya else narciso prapti luvia davien phenyx gurshan viola shenaya simcha amanah demari
+            townsend aitan tasnim gigi jazlin ellionna anaia damiya maeven zahirah rigby gianlucas daniell nil kitzia jayce zayd nathaly kashus bowan elizajane
+            blaire dory salome macallen lexton elim samil mariafernanda jozelynn zyanna mardiya jayro isyss davia biannca kurt kiava ariyaan scottie aline yanique
+            avajean brielyn mox brysen sura paulett joniah mattilyn amore jamylah jamariah mattel kayslee lazar dyxie lucas yaneth abshir patsy rivaan avon paz
+            zaydan lera sarabi elley sheriah nashon heily aveline eyram kaceion brycenn karanveer aanya roarke zaha risa elisa kloie shahd cecilie kristianna
+            audrei ysabel montell fate vienne namiyah mendy coryion jahniah shailene cadie leylah skilar leara aadhyareddy maxten gurmehar khamari adilia aveon
+            ivann zakia tyron taylea gaby dianey amaziah dimas zak maezlyn annelisse arantza roza keziyah tianah anaya severin leigh sharlette azya bareerah nolah
+            kelsa loralye calil elize layana yuritzy melana jordi danay leyda sayyora roshaun princeton cristofer rex gennady jayne omaya jahmauri kahlel zyonn
+            laena kamylah ayumi dre decimus amr haylo adonys markhi lucienne demiana markiyah davontae abdihakim andria rediet mykayla ameer demar analisa aisaiah
+            yamen hamse andrews kynnsley dezmon emonni oleg keyoni danyelle leyanna bela roderick zaraiyah mairin malania keionna dmarcus soumya keirstin tayshawn
+            jeorgia cierra arria aryanna noela julianny imaan jorgie jeslynn kaylynn yasser roselee alysson oriah nicolina nazanin asanti ameyali jeanpaul
+            rosalita haziq talisa yaqoob avabella drey claribel ciel leonell kamariyah blane jonatan charolette emoree katrina dupree zachry anisha kaizer taz
+            yannah xiclaly lorene asad allyna nianna libbie valkyrie adan armonni saveah westin devonne calvary jennie keyron kenzlee dannielynn yazir jaziyah
+            amedeo caleyah jakyree aaliya jaseer elizjah soren spyridon kariyah esley jordanne rahaf roston sonya lulabelle novalea rihana khailani bristyn cian
+            fallou daryel ambrielle mallori ryann lilith amier samwell gerson amaro allissa margaux kenasia kolden wrigley leeland brooks amarionna kristine anran
+            winifred chevie anas mathew anamta ostin yara deuce jeilany ayo zeya mahreen dorian maliyah mataya aldin minka antwone johanan nithya mareli madilynn
+            laniah giordano elexa daemian oliviana rhyson giada dhruvan ellajean jaycen bearett nayla felicia karthikeya gio sargun aneya abhijay kashia misa
+            maclin ashlan angelin letitia danity kouri believe hussain zamora anastasiya zalah dominic jacquez eshani brunella kahli una lillyanne ravenna fionna
+            meziah nihaal layonni abdulaziz odie tilley lucyana faya nyah athea zakaree benn eliyanah avrumy zerah augus sahithi brittney emara epic megyn damiana
+            ridhima hermosa dacarri prachi nael wyatte elissa kortni khamani dymere wakefield alman arliss naelle tyla emmani alexianna aaravi harly shomari
+            beacon nakhia elicia cadin safira kairo louie raymier jovienne maat abie anis zarius purvi brelynn lira alaa uwais jacorian marcanthony loxley breck
+            judah balian alek galena iyla zylie szymon yanely aldrich zyler irhaa damarri peggy dujuan obinna astyn illyria sloan lyria zavier zada jennica miri
+            saniyah brisha dewayne yaziel caide talayla terah cayce zander jetta afeni celestine ryett haoyu solomia jessiah tamryn olivya yates ruthvik tera
+            dredyn ellery brynlea stefon ramyiah aureliano jamelia yurem alaysia yahir keelan dayren cove tifa kastyn hykeem franz toria symir yulani delfino
+            dayvion aella nollan clyde jaylyn haiti emorie yaxiel anayiah shyloh emris idy nasra kumayl jaysiah parsa vishva leone hanief ahna avrohom zaiden
+            elian cecil mandy ellabelle alayaa auriel mattix kabeer holdyn rosanne starlett gessiah kaedyn mekko kyion avyanna janalise zyniyah malayasia ciaran
+            edy alexsandra rehansh kadrian aalani lakiyah taydon levy pooja rion saharah rylea oluwakorede cordale ixora julieann andi nyelli hamilton moeez
+            ghassan wendall azil risha zyva felton krishna garnet obi jerico hadden jeanine rahmir fadilah lucius baldomero claritza johnson nylah jalaiah paiden
+            samyak casey mikenna mahira ferran jennavie loany umut aadhira forrest estiven damaya jude sriyan mamie melani nikkita grettel kaydince kairie kaiser
+            otis danniella kyi keisi swar syris rydell cannen noctis aracely ero kyrion nyaylah myzel minerva harveer arnaldo tiras sarai destiney oonagh
+            gavriella dechlan taygan cosmo braylin aeron alicja donatello kelly meta wilber shepherd angele karliee jhordy zaynn muskaan malaia collier riham
+            rafiq jamin kihlani jayshon domani brayson nimit praise aasiyah zinat sarah yandiel shiro audria skanda joshia davarious catalia tarik rafa laiba
+            kaycion allistair lyam druv weslee ayverie karon bena tamarah kaydan odalis leelani lynk matilyn giulian ziaan kaitlyn micaiah thien riniyah zien
+            koriann journe tyona loana kalila zurina brynja saki yansel kelis kamilla elchonon sareya draiden vernon nala emmelynn sirroyal lamiyah keyarra
+            mosawer diamond emiley kailanie annaliese reyli esmi despina emaan hasna gracilynn zipporah lianna anslie bibiana brexlee denarius jamesyn raavi
+            brielle rayshawn dantae amrie jian jered hanan lillianah kayleeann jin amirjon dajour ugonna johnna jarif shiori margarette raely adilyn xola zamira
+            shari malaiah jalia kendall aayansh ikaia fatiha savaya jarvis wyn ziani valentyna joesiah leviathan sampson russel lisset mckinnley dawit khalique
+            david embree kadijah aidenjames jareese hatch olanna parizoda tailey jemere rohnan california vianna kaynen bana miya ahmarion javyn marx maddyson
+            nuri ahmere apolo nathali jozie berklie yezen kathlyn chanoch allisyn elenah jalah haevyn danai karime hadli hayden shad zaley emmytt sariah tysin
+            jomana ebon vaden antwaun kebron adilene sandhya leyland altair iann deasia nesta anasophia soheila nhyira aleck saw airam draizy courage venancio
+            adler misha bridger dhiya bach keity olivander avleen maddilyn dasha kaydon rakiyah eilany shaye jaclyn cameryn meira meleana samvel rihan sita
+            tobiloba caladin gena malin agnes gentri malaina paidyn jaielle jaydrian rhiya corrigan anjani maryama prosperity mouhamed dkhari asmara rahmier
+            shuaib filippa willaim peytyn maykel tauriel ayumu taaliah madysen solymar alegra hosna leigha jozefina noura jadriel anastyn kourtnee neely hendrick
+            acie whittaker johnluke trajan khi
+        `.trim().split(/\s+/);
+        let nextName = 0, training = false, stopRequested = false;
+
+        function setTrainingControls(enabled) {
+            element("train-form").hidden = !enabled;
+            element("train-many").hidden = !enabled;
+        }
+
+        element("train-form").addEventListener("submit", event => {
+            event.preventDefault();
+            if (training) return;
+            try {
+                showPayload(attachTensors(trainInBrowser(element("name-input").value), browserTensors), { replay: true });
+                setText("training-message", `Trained on ${payload.input_text}.`);
+            } catch (error) {
+                if (player.playing) pause();
+                notify(`Not trained: ${error.message}`);
+            }
+        });
+
+        // One real update per name. The page yields after each so it can draw the moved weights and react to Stop.
+        async function trainMany(total) {
+            if (player.playing) pause();
+            training = true;
+            stopRequested = false;
+            notify(`Training on ${total} names`);
+            let finished = 0, newest = null;
+            try {
+                while (finished < total && !stopRequested) {
+                    newest = attachTensors(trainInBrowser(trainingNames[nextName++ % trainingNames.length]), browserTensors);
+                    finished++;
+                    if (!reducedMotion.matches || finished % 20 === 0) {
+                        showPayload(newest);
+                        notice = `${finished} of ${total}: ${newest.input_text}`;
+                    }
+                    await new Promise(resolve => setTimeout(resolve));
+                }
+            } finally {
+                training = false;
+                if (newest) showPayload(newest);
+                notify(`Trained on ${finished} names. Play replays the last one.`);
+            }
+        }
+        element("train-many").addEventListener("click", () => {
+            if (training) stopRequested = true;
+            else trainMany(100);
+        });
+
+        element("snapshot-file").addEventListener("change", async event => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            try {
+                const imported = normalizePayload(JSON.parse(await file.text()));
+                if (training) throw new Error("wait until training has finished");
+                importedRecords.add(imported);
+                showPayload(imported);
+                setText("training-message", `Opened ${file.name}.`);
+            } catch (error) {
+                if (player.playing) pause();
+                notify(`Could not open the snapshot: ${error.message}`);
+            } finally {
+                event.target.value = "";
+            }
+        });
+        element("export").addEventListener("click", () => {
+            const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `microgpt-snapshot-${payload.snapshot.step}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // The choice is kept for the next visit where the browser allows it; without storage the page starts dark.
+        const themeKey = "microgpt-wall-theme";
+        function applyTheme(name) {
+            const paper = name === "paper";
+            document.documentElement.dataset.theme = paper ? "paper" : "graphite";
+            setText("theme", paper ? "Dark view" : "Light view");
+            readColors();
+        }
+        function savedTheme() {
+            try { return localStorage.getItem(themeKey); } catch { return null; }
+        }
+        element("theme").addEventListener("click", () => {
+            applyTheme(document.documentElement.dataset.theme === "paper" ? "graphite" : "paper");
+            try { localStorage.setItem(themeKey, document.documentElement.dataset.theme); } catch { /* stays for this visit */ }
+            paint();
+        });
+
+        applyTheme(savedTheme());
+        new ResizeObserver(() => { updateUnit(); schedulePaint(); }).observe(document.querySelector("main"));
+        window.addEventListener("resize", () => { updateUnit(); hideInspector(); schedulePaint(); });
+        updateUnit();
+        setTrainingControls(true);
+        showPayload(payload);
+        paint();
+    </script>
+</body>
+
+</html>
