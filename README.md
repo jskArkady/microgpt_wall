@@ -3,10 +3,11 @@
 | Path | Contents |
 | --- | --- |
 | `microgpt_wall.html` | The visualization page. Open it directly in a browser. |
-| `microgpt_app.py`, `microgpt_interactive.py` | Commands for the Python model. |
-| `microgpt.py` | The original program, unmodified. |
-| `input.txt` | The names dataset. |
-| `core/` | Model, training, data collection and display code shared by the commands. |
+| `microgpt_app.py` | Trains the Python model on the dataset and shows the run in the browser. |
+| `microgpt_interactive.py` | Trains the Python model on names entered in the browser. |
+| `microgpt.py` | Karpathy's program, reformatted; it looks for `input.txt` next to itself. |
+| `input.txt` | The names dataset, `names.txt` from https://github.com/karpathy/makemore. |
+| `core/` | Python model, training, data collection, event detection and the page's server. |
 | `tests/` | Unit tests. |
 | `prompts/` | The requests behind versions 1 to 5. |
 
@@ -40,48 +41,44 @@ at the top switches to a white page for bright rooms and projectors, and
 **Dark view** switches back; the browser remembers the choice.
 
 Point at any mark, or focus a panel and use the arrow keys, to
-read its exact value. Nothing is redrawn while nothing changes, and with
-"reduce motion" set in the system the page does not animate.
+read its value to three digits. Nothing is redrawn while nothing changes. With
+"reduce motion" set in the system an update is shown finished at once, and Play
+moves in half-second steps.
 
 **Export JSON** saves the current record with every weight before and after the
 update, its gradient and the loss history; **Open snapshot** shows it again.
-Snapshots record their source, model configuration, included trace, and omitted
-data. Older snapshots still open: data they do not contain is named as missing,
-not drawn as zero, and an unknown source is labeled as unknown.
+Snapshots record their source, what they include and what they omit. Older
+snapshots still open: data they do not contain is named as missing, not drawn as
+zero, and an unknown source is labeled as unknown.
 
 The model is a JavaScript port of the algorithm in `microgpt.py`; the HTML does
-not execute Python or modify that original file. It starts fresh when the page
-is reloaded, and its weights are not shared with the Python tools below.
+not execute Python or modify that file. Training here has no fixed end, so the
+learning rate stays at 0.01 instead of falling to zero. The model starts fresh
+when the page is reloaded, and its weights are not shared with the Python tools
+below.
 
 ## Optional Python tools
 
-The Python model and visualization scripts are optional reference/experiment
-tools, not required by the standalone HTML. Python tools use `input.txt`;
-if it is missing, `core/microgpt_training.py` downloads the names dataset.
-
-Two commands serve the same wall as a live view of the Python model:
+The Python tools are optional and not required by the standalone HTML. They use
+`input.txt`; if it is missing, `core/microgpt_training.py` downloads the names
+dataset. Two commands serve the same wall as a live view of the Python model:
 
 ```sh
-python3 microgpt_app.py reality --steps 100 --dashboard
+python3 microgpt_app.py --steps 100
 python3 microgpt_interactive.py
 ```
 
-The first follows a training run; the second trains the Python model on names
-entered in the page. The server adds a small polling script to the page it
-sends, so `microgpt_wall.html` itself still makes no network calls. If you
-replay or step back during a run, the picture stays on that update until you
-return to the end. The label at the top names the source of the data:
+Both print the address to open; `--host` and `--port` change it. The first
+follows a training run and prints 20 names made up by the trained model; the
+second trains the model on names entered in the page. **Stop dashboard** on the
+page or Ctrl+C ends either one, also in the middle of a run.
+
+The server adds a small polling script to the page it sends, so
+`microgpt_wall.html` itself still makes no network calls. If you replay or step
+back during a run, the picture stays on that update until you return to the end.
+The label at the top names the source of the data:
 `LOCAL MODEL · BROWSER PORT`, `PYTHON MODEL`, `SAMPLE DEMO · SYNTHETIC DATA`, or
 `SOURCE UNKNOWN`; the last two are repeated on every panel.
-
-Terminal visualization variants share one entry point:
-
-```sh
-python3 microgpt_app.py reality --steps 100
-```
-
-Choose `live`, `evolved`, `space`, `observatory`, or `reality`; run
-`python3 microgpt_app.py <variant> --help` for variant-specific options.
 
 ## Tests
 
@@ -89,7 +86,7 @@ Choose `live`, `evolved`, `space`, `observatory`, or `reality`; run
 python3 -m unittest discover
 ```
 
-The standalone HTML and Python model parity test uses Node.js when available.
-Node.js is only needed for development tests, not to open the HTML.
+The tests of the page's script need Node.js and are skipped without it. Node.js
+is only needed for development tests, not to open the HTML.
 
 Source: https://gist.github.com/karpathy/8627fe009c40f57531cb18360106ce95

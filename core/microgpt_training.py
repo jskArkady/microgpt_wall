@@ -1,11 +1,12 @@
 """Shared data loading, optimization, and inference routines."""
 
+from contextlib import contextmanager
+import gc
 import math
-import random
 from pathlib import Path
-from urllib.request import urlretrieve
+from urllib.request import urlopen
 
-from core.microgpt_model import softmax
+from core.microgpt_model import MicroGPTModel, initialize_parameters, softmax
 
 
 N_EMBD = 16
@@ -22,9 +23,20 @@ NAMES_URL = "https://raw.githubusercontent.com/karpathy/makemore/refs/heads/mast
 def load_documents(input_path):
     path = Path(input_path)
     if not path.exists():
-        urlretrieve(NAMES_URL, path)
+        path.write_bytes(urlopen(NAMES_URL).read())
     with path.open(encoding="utf-8") as source:
         return [line.strip() for line in source.read().strip().splitlines() if line.strip()]
+
+
+def create_model(input_path, rng):
+    """Return a new model, the shuffled names and their characters, drawn in the order microgpt.py uses."""
+    docs = load_documents(input_path)
+    rng.shuffle(docs)
+    token_chars = sorted(set("".join(docs)))
+    state_dict = initialize_parameters(
+        len(token_chars) + 1, rng=rng, n_embd=N_EMBD, n_layer=N_LAYER, block_size=BLOCK_SIZE
+    )
+    return MicroGPTModel(state_dict, n_head=N_HEAD), docs, token_chars
 
 
 def tokenize_document(document, token_chars, bos):
@@ -34,16 +46,26 @@ def tokenize_document(document, token_chars, bos):
     return tokens
 
 
+@contextmanager
+def garbage_collection_paused():
+    """Skip the search for reference cycles: the graph of an update has none, and scanning it takes longer than training."""
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
+
+
+@garbage_collection_paused()
 def train_model(
     model,
-    params,
     docs,
     token_chars,
     bos,
     steps,
     observer=None,
-    renderer=None,
-    capture_detail="full",
     on_update=None,
     optimizer_state=None,
     optimizer_step=0,
@@ -54,6 +76,7 @@ def train_model(
     if not docs:
         raise ValueError("training documents must not be empty")
 
+    params = model.params
     if optimizer_step < 0:
         raise ValueError("optimizer_step must be nonnegative")
     if optimizer_state is None:
@@ -83,7 +106,6 @@ def train_model(
                 keys,
                 values,
                 observer=observer,
-                capture_detail=capture_detail,
             )
             probabilities = softmax(logits)
             if observer is not None:
@@ -110,29 +132,11 @@ def train_model(
 
         snapshot = None
         if observer is not None:
-            snapshot = observer.finish_update(global_step + 1, first_moment, second_moment)
-        if renderer is not None:
-            renderer.update(snapshot)
+            snapshot = observer.finish_update(global_step + 1)
         if on_update is not None:
             on_update(global_step + 1, loss, snapshot, observer)
 
-    if renderer is not None:
-        renderer.finish()
     return first_moment, second_moment
-
-
-def next_token_distribution(model, document, token_chars, bos):
-    tokens = [bos, *(token_chars.index(character) for character in document)]
-    tokens = tokens[:BLOCK_SIZE]
-    keys = [[] for _ in range(model.n_layer)]
-    values = [[] for _ in range(model.n_layer)]
-    probabilities = None
-    for position, token_id in enumerate(tokens):
-        logits = model.gpt(token_id, position, keys, values)
-        probabilities = softmax(logits)
-    if probabilities is None:
-        raise ValueError("at least the beginning-of-sequence token is required")
-    return [probability.data for probability in probabilities]
 
 
 def evaluate_document(model, document, token_chars, bos):
@@ -149,26 +153,20 @@ def evaluate_document(model, document, token_chars, bos):
     return loss, probabilities
 
 
-def generate_samples(model, rng=random, sample_count=20, temperature=0.5, block_size=BLOCK_SIZE):
-    if temperature <= 0:
-        raise ValueError("temperature must be positive")
-    if sample_count < 0:
-        raise ValueError("sample_count must be nonnegative")
-
-    bos = len(model.state_dict["wte"]) - 1
+def generate_samples(model, rng, sample_count=20, temperature=0.5):
+    """Yield made-up names as lists of token ids, one at a time."""
     vocab_size = len(model.state_dict["wte"])
-    samples = []
+    bos = vocab_size - 1
     for _ in range(sample_count):
         keys = [[] for _ in range(model.n_layer)]
         values = [[] for _ in range(model.n_layer)]
         token_id = bos
         sample = []
-        for position in range(block_size):
+        for position in range(BLOCK_SIZE):
             logits = model.gpt(token_id, position, keys, values)
             probabilities = softmax([logit / temperature for logit in logits])
             token_id = rng.choices(range(vocab_size), weights=[probability.data for probability in probabilities])[0]
             if token_id == bos:
                 break
             sample.append(token_id)
-        samples.append(sample)
-    return samples
+        yield sample

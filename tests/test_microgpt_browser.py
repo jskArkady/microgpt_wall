@@ -1,12 +1,14 @@
 import json
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
 import unittest
 
+from core.microgpt_collector import StateCollector
 from core.microgpt_model import MicroGPTModel, initialize_parameters
-from core.microgpt_training import next_token_distribution, train_model
+from core.microgpt_training import evaluate_document, train_model
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +56,13 @@ def fixed_weight(group_index, row_index, column_index):
         + (column_index + 1) * 3
     ) % 29
     return (value - 14) / 1000
+
+
+def numbers(record):
+    """Return every number of a nested record, in one order whatever the order of its keys."""
+    if isinstance(record, dict):
+        record = [record[key] for key in sorted(record)]
+    return [number for item in record for number in numbers(item)] if isinstance(record, list) else [record]
 
 
 def run_browser_training(html):
@@ -162,7 +171,6 @@ const code = input.model_code + input.normalize_code + `
         importedProvenance: imported.provenance,
         legacyProvenance: legacy.provenance,
         invalidProvenanceRejected,
-        snapshotKeys: Object.keys(result.snapshot),
     };
 })()
 `;
@@ -222,9 +230,6 @@ class StandaloneHtmlTests(unittest.TestCase):
         self.assertEqual(browser["importedProvenance"]["source"], "browser-training")
         self.assertEqual(browser["legacyProvenance"]["source"], "imported-legacy")
         self.assertTrue(browser["invalidProvenanceRejected"])
-        self.assertNotIn("forward_weights", browser["snapshotKeys"])
-        self.assertNotIn("post_update_weights", browser["snapshotKeys"])
-        self.assertNotIn("sampled_gradients", browser["snapshotKeys"])
 
         from core.microgpt_training import load_documents
 
@@ -232,12 +237,7 @@ class StandaloneHtmlTests(unittest.TestCase):
         token_chars = sorted(set("".join(documents)))
         self.assertEqual(token_chars, list("abcdefghijklmnopqrstuvwxyz"))
         bos = len(token_chars)
-        state_dict, params = initialize_parameters(
-            bos + 1,
-            n_embd=16,
-            n_layer=1,
-            block_size=16,
-        )
+        state_dict = initialize_parameters(bos + 1, random.Random(0))
         for group_index, name in enumerate(PARAMETER_GROUPS):
             for row_index, row in enumerate(state_dict[name]):
                 for column_index, parameter in enumerate(row):
@@ -247,7 +247,6 @@ class StandaloneHtmlTests(unittest.TestCase):
         observer = GradientCapture(state_dict)
         train_model(
             model,
-            params,
             ["emma"],
             token_chars,
             bos,
@@ -259,7 +258,7 @@ class StandaloneHtmlTests(unittest.TestCase):
             name: [[parameter.data for parameter in row] for row in state_dict[name]]
             for name in PARAMETER_GROUPS
         }
-        python_probabilities = next_token_distribution(model, "emma", token_chars, bos)
+        _, python_probabilities = evaluate_document(model, "emma", token_chars, bos)
 
         self.assertAlmostEqual(browser["loss"], observer.loss, delta=1e-10)
         for name in PARAMETER_GROUPS:
@@ -301,8 +300,8 @@ groups.forEach((name, group) => browserModel.weights[name].forEach((row, r) => r
     parameter.data = (((group + 1) * 17 + (r + 1) * 7 + (c + 1) * 3) % 29 - 14) / 1000;
 })));
 browserMoments = { first: browserModel.params.map(() => 0), second: browserModel.params.map(() => 0) };
-const losses = names.map(name => trainInBrowser(name).snapshot.loss);
-({ losses, weights: Object.fromEntries(groups.map(name => [name, browserModel.weights[name].map(row => row.map(value => value.data))])) })"""
+const records = names.map(name => trainInBrowser(name).snapshot), losses = records.map(record => record.loss);
+({ losses, tokens: records.at(-1).tokens, weights: Object.fromEntries(groups.map(name => [name, browserModel.weights[name].map(row => row.map(value => value.data))])) })"""
         )
         harness = (
             'const { code, names, groups } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));'
@@ -317,15 +316,15 @@ const losses = names.map(name => trainInBrowser(name).snapshot.loss);
         browser = json.loads(done.stdout)
 
         token_chars = list("abcdefghijklmnopqrstuvwxyz")
-        state_dict, params = initialize_parameters(27, n_embd=16, n_layer=1, block_size=16)
+        state_dict = initialize_parameters(27, random.Random(0))
         for group_index, name in enumerate(PARAMETER_GROUPS):
             for row_index, row in enumerate(state_dict[name]):
                 for column_index, parameter in enumerate(row):
                     parameter.data = fixed_weight(group_index, row_index, column_index)
-        losses = []
+        losses, collector = [], StateCollector(state_dict)
         train_model(
-            MicroGPTModel(state_dict, n_head=4), params, names, token_chars, 26, len(names),
-            decay_steps=0, on_update=lambda _step, loss, _snapshot, _observer: losses.append(loss.data),
+            MicroGPTModel(state_dict, n_head=4), names, token_chars, 26, len(names),
+            observer=collector, decay_steps=0, on_update=lambda _step, loss, _snapshot, _observer: losses.append(loss.data),
         )
         for mine, expected in zip(browser["losses"], losses, strict=True):
             self.assertAlmostEqual(mine, expected, delta=1e-9)
@@ -336,6 +335,11 @@ const losses = names.map(name => trainInBrowser(name).snapshot.loss);
             for c, parameter in enumerate(row)
         )
         self.assertLess(worst, 1e-9)
+        drawn = ("stage_values", "stage_gradients", "qkv_values", "attention_probabilities", "logits", "probabilities")
+        for mine, expected in zip(browser["tokens"], collector.latest["tokens"], strict=True):
+            for key in drawn:
+                pairs = zip(numbers(mine[key]), numbers(expected[key]), strict=True)
+                self.assertLess(max(abs(left - right) for left, right in pairs), 1e-9, key)
 
 
 if __name__ == "__main__":

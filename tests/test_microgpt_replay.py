@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "microgpt_wall.html").read_text(encoding="utf-8")
 
 HARNESS = r"""
-const context = { structuredClone };
 const code = require("node:fs").readFileSync(0, "utf8") + `
 const worst = pairs => Math.max(...pairs.map(([left, right]) => Math.abs(left - right)));
 const sum = row => row.reduce((total, value) => total + value, 0);
@@ -71,10 +70,11 @@ const hostile = {
     history: (() => { const copy = JSON.parse(JSON.stringify(longest)); copy.history[0].loss = 1e308; return normalizePayload(copy).history.length; })(),
     heads: refused(copy => { copy.snapshot.tokens[2].attention_probabilities[0].pop(); }).replayable,
     events: normalizePayload({ ...longest, events: [{ kind: 5, tensor: "wte", step: 1 }, null, { kind: "a", tensor: "wte", step: 1 }] }).events.length,
+    required: ["step", "loss", "tokens", "last"].map(key => refused(copy => { delete copy.snapshot[key]; })),
     prediction: normalizePayload({ ...longest, next_prediction: { token: "a", probability: 1 } }).next_prediction ?? null
 };
 const unfinished = { ...longest, snapshot: { ...longest.snapshot, next_probabilities: undefined } };
-const bare = { ...longest, tensors: undefined }, older = structuredClone(bare);
+const bare = { ...longest, tensors: undefined }, older = JSON.parse(JSON.stringify(bare));
 older.snapshot.tokens.forEach(token => { delete token.qkv_values; delete token.attention_probabilities; });
 const olderTrace = buildTrace(older);
 ({
@@ -100,7 +100,7 @@ const olderTrace = buildTrace(older);
         .map(tokens => buildTrace({ snapshot: { tokens, last: {} } }).replayable),
     average: movingAverage([4, 2, 6, 8], 2)
 })`;
-process.stdout.write(JSON.stringify(require("node:vm").runInNewContext(code, context)));
+process.stdout.write(JSON.stringify(require("node:vm").runInNewContext(code)));
 """
 
 
@@ -127,6 +127,7 @@ class ReplayRecordTests(unittest.TestCase):
 
     def test_malformed_files_are_refused_or_trimmed(self):
         hostile = self.result["hostile"]
+        self.assertEqual(hostile["required"], ["JSON does not contain a compatible microGPT snapshot."] * 4)
         self.assertIn("impossible loss", hostile["loss"])
         self.assertEqual(hostile["history"], 2)
         self.assertFalse(hostile["heads"])
@@ -169,8 +170,7 @@ class ReplayRecordTests(unittest.TestCase):
         self.assertTrue(self.result["importedTensors"])
         self.assertIn("incomplete weight matrices", self.result["refusal"])
         self.assertNotIn("full parameter tensors", self.result["omitted"])
-        for key in ("forward_weights", "post_update_weights", "sampled_gradients", "tensors"):
-            self.assertNotIn(key, self.result["recordKeys"])
+        self.assertNotIn("tensors", self.result["recordKeys"])
 
     def test_missing_data_is_reported_as_missing(self):
         self.assertIsNone(self.result["bareLinks"])

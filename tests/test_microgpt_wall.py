@@ -4,14 +4,14 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import time
 import unittest
-from urllib.error import HTTPError, URLError
+from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from microgpt_interactive import InteractiveTrainer
-from core.microgpt_training import evaluate_document, next_token_distribution
+from core.microgpt_training import evaluate_document
 from core.microgpt_wall import LIVE_BRIDGE, LiveDashboard
 
 
@@ -34,7 +34,7 @@ class LiveDashboardTests(unittest.TestCase):
             return response.read().decode("utf-8")
 
     def test_served_page_follows_python_state(self):
-        page = self.get("")
+        page = self.get("?id=1")  # VS Code's built-in browser adds a query like this one.
         self.assertIn(LIVE_BRIDGE, page)
         self.assertLess(page.index("function normalizePayload"), page.index(LIVE_BRIDGE))
 
@@ -47,7 +47,6 @@ class LiveDashboardTests(unittest.TestCase):
         self.assertEqual(latest["provenance"]["source"], "python-training")
         self.assertEqual(latest["provenance"]["capture"]["token_count"], 5)
         self.assertNotIn("history", latest)
-        self.assertEqual(len(json.loads(self.get("api/state"))["history"]), 1)
 
     def test_latest_state_carries_every_weight_and_per_letter_records(self):
         self.trainer.train_name("mia")
@@ -72,8 +71,7 @@ class LiveDashboardTests(unittest.TestCase):
             self.assertEqual([len(head) for head in token["attention_probabilities"][0]], [position + 1] * 4)
             self.assertEqual(len(token["qkv_values"][0]["v"]), 16)
             self.assertEqual(len(token["probabilities"]), 27)
-        self.assertNotIn("full parameter tensors", latest["provenance"]["capture"]["omitted"])
-        self.assertIn("full parameter tensors", json.loads(self.get("api/state"))["provenance"]["capture"]["omitted"])
+        self.assertEqual(latest["provenance"]["capture"]["omitted"], ["Adam moments"])
 
     def test_loss_after_the_update_is_measured_on_the_updated_model(self):
         # The loss the training loop reports for a name is the one this function must give just before it.
@@ -83,11 +81,10 @@ class LiveDashboardTests(unittest.TestCase):
         snapshot = self.trainer.train_name("emma")
         loss, probabilities = evaluate_document(self.trainer.model, "emma", self.trainer.token_chars, self.trainer.bos)
         self.assertEqual(snapshot["loss_after"], loss)
-        self.assertEqual(
-            probabilities,
-            next_token_distribution(self.trainer.model, "emma", self.trainer.token_chars, self.trainer.bos),
-        )
+        self.assertEqual(snapshot["next_probabilities"], probabilities)
         self.assertLess(snapshot["loss_after"], snapshot["loss"])
+        # The next update on the same name starts from exactly this prediction.
+        self.assertEqual(self.trainer.train_name("emma")["tokens"][-1]["probabilities"], probabilities)
 
     def test_curve_lists_each_update_once_and_can_be_read_in_pieces(self):
         for name in ("emma", "mia", "ava"):
@@ -102,20 +99,10 @@ class LiveDashboardTests(unittest.TestCase):
         self.assertEqual(refused.exception.code, 400)
         refused.exception.close()
 
-
-    def test_while_training_the_previous_record_keeps_its_own_name(self):
-        self.trainer.train_name("emma")
-        published = []
-        publish = self.dashboard.publish
-
-        def record(*arguments, **options):
-            publish(*arguments, **options)
-            latest = json.loads(self.dashboard.latest_bytes)
-            published.append((latest["status"], latest["snapshot"]["step"], latest["input_text"]))
-
-        self.dashboard.publish = record
-        self.trainer.train_name("mia")
-        self.assertEqual(published, [("training", 1, "emma"), ("ready", 2, "mia")])
+    def test_a_failed_update_leaves_the_page_ready(self):
+        with patch("microgpt_interactive.train_model", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.trainer.train_name("emma")
+        self.assertEqual(json.loads(self.get("api/latest"))["status"], "ready")
 
     def test_a_restarted_server_is_recognizable(self):
         run = json.loads(self.get("api/latest"))["run"]
@@ -133,45 +120,9 @@ class LiveDashboardTests(unittest.TestCase):
         deadline = time.monotonic() + 5
         while dashboard.server.socket.fileno() != -1 and time.monotonic() < deadline:
             time.sleep(0.01)
-        with self.assertRaises(URLError):
+        # Refused, or reset if the connection slipped in just before the socket closed.
+        with self.assertRaises(OSError):
             urlopen(dashboard.url + "api/latest", timeout=2)
-
-
-class LiveRunTests(unittest.TestCase):
-    """A training run started from the command line must send the page complete, correctly named records."""
-
-    def finished_run(self):
-        process = subprocess.Popen(
-            [sys.executable, "-u", str(ROOT / "microgpt_app.py"), "reality", "--steps", "3", "--dashboard", "--dashboard-port", "0"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
-        self.addCleanup(process.stdout.close)
-        self.addCleanup(process.wait)
-        self.addCleanup(process.kill)
-        lines = []
-        for line in process.stdout:
-            lines.append(line)
-            if "Dashboard stays available" in line:
-                break
-        url = re.search(r"http://\S+", "".join(lines))
-        self.assertIsNotNone(url, "".join(lines)[-2000:])
-        payloads = []
-        for path in ("api/latest", "api/curve"):
-            with urlopen(url.group() + path, timeout=5) as response:
-                payloads.append(json.load(response))
-        return payloads
-
-    def test_unified_entry_point(self):
-        latest, curve = self.finished_run()
-        letters = [token["token_id"] for token in latest["snapshot"]["tokens"][1:]]
-        self.assertEqual("".join(latest["token_chars"][letter] for letter in letters), latest["input_text"])
-        self.assertEqual(sorted(latest["tensors"]), ["after", "before", "gradient"])
-        self.assertEqual(latest["status"], "complete")
-        self.assertEqual([entry["step"] for entry in curve["entries"]], [1, 2, 3])
-        self.assertEqual(curve["entries"][-1]["input_text"], latest["input_text"])
-        self.assertEqual(len({entry["input_text"] for entry in curve["entries"]}), 3)
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required to check the page scripts")

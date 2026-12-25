@@ -1,5 +1,6 @@
-"""Serve the live five-generation microGPT visualization wall."""
+"""Serve microgpt_wall.html as a live view of the Python model."""
 
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -22,7 +23,10 @@ LIVE_BRIDGE = """
         stop.className = "stop";
         stop.textContent = "Stop dashboard";
         stop.addEventListener("click", async () => {
-            await fetch("/api/stop", { method: "POST" });
+            // A server that no longer answers has stopped as well.
+            await fetch("/api/stop", { method: "POST" }).catch(() => {});
+            setTrainingControls(false);
+            stop.hidden = true;
             setStatus("DASHBOARD STOPPED · LAST STATE SHOWN");
             stopped = true;
         });
@@ -74,7 +78,7 @@ LIVE_BRIDGE = """
                         waited ||= step === null;
                         const sample = payload.provenance?.source === "synthetic-demo";
                         setStatus(step !== null ? `PYTHON MODEL · ${data.status}`.toUpperCase()
-                            : `${sample ? "SAMPLE DATA" : "LAST STATE SHOWN"} · WAITING FOR THE PYTHON MODEL`);
+                            : `${sample ? "SAMPLE DATA" : "LAST STATE SHOWN"} · WAITING FOR ${data.interactive ? "A NAME" : "THE PYTHON MODEL"}`);
                         shown = version;
                     }
                 }
@@ -90,9 +94,7 @@ LIVE_BRIDGE = """
             event.stopPropagation();
             if (sending) return;
             sending = true;
-            const button = element("train-button");
             const name = element("name-input").value;
-            button.disabled = true;
             notify(`Training on "${name.trim()}"…`);
             try {
                 const response = await fetch("/api/train", {
@@ -108,7 +110,6 @@ LIVE_BRIDGE = """
                 notify(`Not trained: ${error.message}`);
             } finally {
                 sending = false;
-                button.disabled = false;
             }
         }, true);
 
@@ -142,7 +143,7 @@ def curve_entry(snapshot, input_text=None):
     return entry
 
 
-def python_provenance(snapshot, has_tensors=False):
+def python_provenance(snapshot):
     return {
         "format": "microgpt-wall-snapshot",
         "version": 1,
@@ -155,10 +156,9 @@ def python_provenance(snapshot, has_tensors=False):
             "stages": [],
             "included": [
                 "per-token activations, gradients, QKV, attention, logits and probabilities",
-                "block-mean weight and update surfaces",
-                *(["every weight before and after the update, with its gradient"] if has_tensors else []),
+                "every weight before and after the update, with its gradient",
             ],
-            "omitted": ["Adam moments"] if has_tensors else ["full parameter tensors", "Adam moments"],
+            "omitted": ["Adam moments"] + ([] if "loss_after" in snapshot else ["loss and prediction after the update"]),
         },
     }
 
@@ -168,6 +168,11 @@ class LiveDashboard:
         dashboard = self
 
         class Handler(BaseHTTPRequestHandler):
+            def handle(self):
+                # A tab that is closed or reloaded drops its connection; that is not an error here.
+                with suppress(ConnectionError):
+                    super().handle()
+
             def send_json(self, status_code, payload):
                 content = json.dumps(payload, allow_nan=False).encode("utf-8")
                 self.send_response(status_code)
@@ -178,18 +183,16 @@ class LiveDashboard:
                 self.wfile.write(content)
 
             def do_GET(self):
-                if self.path == "/":
+                url = urlsplit(self.path)
+                if url.path == "/":
                     content = render_page()
                     content_type = "text/html; charset=utf-8"
-                elif self.path == "/api/state":
-                    content = dashboard.state_bytes
-                    content_type = "application/json; charset=utf-8"
-                elif self.path == "/api/latest":
+                elif url.path == "/api/latest":
                     content = dashboard.latest_bytes
                     content_type = "application/json; charset=utf-8"
-                elif urlsplit(self.path).path == "/api/curve":
+                elif url.path == "/api/curve":
                     try:
-                        start = max(0, int(parse_qs(urlsplit(self.path).query).get("from", ["0"])[0]))
+                        start = max(0, int(parse_qs(url.query).get("from", ["0"])[0]))
                     except ValueError:
                         self.send_json(400, {"error": "from must be an integer"})
                         return
@@ -257,8 +260,7 @@ class LiveDashboard:
         self.stop_event = threading.Event()
         # Tells an open page that a restarted server on the same port is a different model.
         self.run = secrets.token_hex(8)
-        self.state = {"run": self.run, "status": "starting"}
-        self.latest_bytes = self.state_bytes
+        self.latest_bytes = json.dumps({"run": self.run, "status": "starting"}).encode("utf-8")
         self.curve = []
         self.server = ThreadingHTTPServer((host, port), Handler)
         self.server.daemon_threads = True
@@ -266,41 +268,28 @@ class LiveDashboard:
         self.thread.start()
 
     @property
-    def state_bytes(self):
-        # Encoded only when asked for: the retained history grows to several megabytes.
-        return json.dumps(self.state, allow_nan=False, separators=(",", ":")).encode("utf-8")
-
-    @property
     def url(self):
         host, port = self.server.server_address[:2]
-        return f"http://{host}:{port}/"
+        # 0.0.0.0 listens on every address of this computer, but a browser cannot open it.
+        return f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}/"
 
-    def publish(self, snapshot, history, events, status="training", metadata=None, tensors=None):
+    def publish(self, snapshot, tensors, events, status="training", metadata=None):
+        """Show an update: its snapshot and every weight around it, or None for both before the first one."""
         state = {
             "run": self.run,
             "status": status,
             "snapshot": snapshot,
-            "history": list(history),
             "events": list(events),
+            **(metadata or {}),
         }
         if snapshot is not None:
             state["provenance"] = python_provenance(snapshot)
-        if metadata:
-            state.update(metadata)
-        current = {key: value for key, value in state.items() if key != "history"}
-        if snapshot is not None and tensors is not None:
-            current["tensors"] = tensors
-            current["provenance"] = python_provenance(snapshot, has_tensors=True)
-        latest = json.dumps(
-            current,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
+            state["tensors"] = tensors
+        latest = json.dumps(state, allow_nan=False, separators=(",", ":")).encode("utf-8")
         with self.lock:
-            self.state = state
             self.latest_bytes = latest
             if snapshot is not None and (not self.curve or self.curve[-1]["step"] < snapshot["step"]):
-                self.curve.append(curve_entry(snapshot, state.get("input_text") or snapshot.get("input_text")))
+                self.curve.append(curve_entry(snapshot, state.get("input_text")))
 
     def close(self):
         self.server.shutdown()
@@ -313,5 +302,4 @@ class LiveDashboard:
         except KeyboardInterrupt:
             pass
         finally:
-            self.server.shutdown()
-            self.server.server_close()
+            self.close()

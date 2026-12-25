@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>microGPT | Neural Reality Wall</title>
+    <title>microGPT</title>
     <style>
         /* Every size is a multiple of --u: 1 up to a 1920 × 1080 window, 2 at 3840 × 2160, never below 1. */
         :root {
@@ -222,6 +222,7 @@
             flex: 1 1 calc(var(--u) * 420px);
             min-width: 0;
             display: flex;
+            align-items: flex-end;
             gap: calc(var(--u) * 5px);
             padding: calc(var(--u) * 4px) 0;
             border-radius: calc(var(--u) * 3px);
@@ -255,7 +256,7 @@
         }
 
         .timeline .whole {
-            flex: 0 0 calc(var(--u) * 54px);
+            flex: none;
         }
 
         .timeline .now {
@@ -277,7 +278,7 @@
             flex: 0 0 calc(var(--u) * 330px);
             height: calc(var(--u) * 34px);
             display: grid;
-            align-content: center;
+            align-content: safe center;
             overflow: hidden;
             color: var(--muted);
             line-height: 1.3;
@@ -433,8 +434,7 @@
         }
 
         #cursor {
-            border: calc(var(--u) * 2px) solid var(--ink);
-            border-radius: calc(var(--u) * 2px);
+            outline: calc(var(--u) * 2px) solid var(--ink);
         }
 
         .visually-hidden {
@@ -506,7 +506,7 @@
             <span class="stat" data-stat><b id="stat-average"></b><span id="stat-average-label"></span></span>
             <span class="stat" data-stat><b id="stat-loss"></b><span id="stat-loss-label"></span></span>
             <label class="file-button">Open snapshot
-                <input id="snapshot-file" type="file" accept="application/json,.json" aria-label="Open a microGPT snapshot JSON file">
+                <input id="snapshot-file" type="file" accept="application/json,.json">
             </label>
             <button id="export" type="button">Export JSON</button>
             <button id="theme" type="button" data-label="Light view&#10;Dark view">Light view</button>
@@ -659,7 +659,6 @@
                     tokens,
                     last: tokens.at(-1),
                     next_probabilities: softmax(demoVector(27, 5.7, 1.4)),
-                    surfaces: {},
                     group_stats: Object.fromEntries(names.map(name =>
                         [name, { gradient: { rms: size(gradient[name]) }, delta: { rms: size(change[name]) } }]
                     ))
@@ -893,28 +892,6 @@
             return values.map(value => value[field]);
         }
 
-        function blockMean(matrix, size = 8) {
-            const rowCount = Math.min(size, matrix.length);
-            const columnCount = Math.min(size, matrix[0].length);
-            return Array.from({ length: rowCount }, (_, row) =>
-                Array.from({ length: columnCount }, (_, column) => {
-                    const rowStart = Math.floor(row * matrix.length / rowCount);
-                    const rowEnd = Math.max(rowStart + 1, Math.floor((row + 1) * matrix.length / rowCount));
-                    const columnStart = Math.floor(column * matrix[0].length / columnCount);
-                    const columnEnd = Math.max(columnStart + 1, Math.floor((column + 1) * matrix[0].length / columnCount));
-                    let total = 0;
-                    let count = 0;
-                    for (let r = rowStart; r < rowEnd; r++) {
-                        for (let c = columnStart; c < columnEnd; c++) {
-                            total += matrix[r][c];
-                            count++;
-                        }
-                    }
-                    return total / count;
-                })
-            );
-        }
-
         function rms(values) {
             if (!values.length) return 0;
             return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length);
@@ -981,40 +958,23 @@
             });
 
             const groupStats = {};
-            const surfaces = {};
             let offset = 0;
             for (const [key, matrix] of Object.entries(browserModel.weights)) {
                 const length = matrix.flat().length;
                 const deltas = updated.slice(offset, offset + length);
-                const weights = matrix.map(row => row.map(value => value.data));
                 const matrixGradients = gradients.slice(offset, offset + length);
                 groupStats[key] = {
                     gradient: { rms: rms(matrixGradients) },
                     delta: { rms: rms(deltas) }
                 };
-                const deltaMatrix = [];
-                let cursor = 0;
-                for (const row of matrix) {
-                    deltaMatrix.push(deltas.slice(cursor, cursor + row.length));
-                    cursor += row.length;
-                }
-                if (["layer0.attn_wq", "layer0.mlp_fc1", "layer0.mlp_fc2", "lm_head"].includes(key)) {
-                    surfaces[key] = {
-                        weight: blockMean(weights),
-                        delta: blockMean(deltaMatrix),
-                        ema_delta: blockMean(deltaMatrix)
-                    };
-                }
                 offset += length;
             }
             browserTensors = { before, after: byMatrix(parameter => parameter.data), gradient };
-            const last = traces.at(-1);
             // The same letters again with the new weights: the loss after the update and the next-letter prediction.
             const checkKeys = [], checkValues = [];
-            let prediction, nextProbabilitiesValues, lossAfter = 0;
+            let nextProbabilitiesValues, lossAfter = 0;
             for (let position = 0; position < count; position++) {
-                prediction = forward(tokens[position], position, checkKeys, checkValues);
-                nextProbabilitiesValues = softmax(prediction.logits);
+                nextProbabilitiesValues = softmax(forward(tokens[position], position, checkKeys, checkValues).logits);
                 lossAfter -= Math.log(nextProbabilitiesValues[tokens[position + 1]].data) / count;
             }
             const nextProbabilities = plainVector(nextProbabilitiesValues);
@@ -1034,50 +994,17 @@
                 }],
                 logits: plainVector(item.logits),
                 probabilities: plainVector(item.probabilities),
-                attention_probabilities: [item.attention.map(head => plainVector(head))],
-                attention_entropies: [item.attention.map(head =>
-                    -plainVector(head).reduce((sum, probability) => sum + probability * Math.log(Math.max(probability, 1e-12)), 0)
-                )],
-                attention_peaks: [item.attention.map(head => Math.max(...plainVector(head)))]
+                attention_probabilities: [item.attention.map(head => plainVector(head))]
             }));
-            const finalTrace = traceTokens.at(-1);
             const snapshot = {
                 step: trainingStep,
                 loss: loss.data,
                 loss_after: lossAfter,
                 learning_rate: learningRate,
                 tokens: traceTokens,
-                last: {
-                    ...finalTrace,
-                    qkv_values: [{ q: plainVector(last.qkv.q), k: plainVector(last.qkv.k), v: plainVector(last.qkv.v) }],
-                    qkv_gradients: [{ q: plainVector(last.qkv.q, "grad"), k: plainVector(last.qkv.k, "grad"), v: plainVector(last.qkv.v, "grad") }],
-                    attention_logits: [],
-                    attention_probabilities: [last.attention.map(head => plainVector(head))],
-                    attention_gradients: [last.attention.map(head => plainVector(head, "grad"))],
-                    logits: plainVector(last.logits),
-                    probabilities: plainVector(last.probabilities)
-                },
-                operation_trace: traceTokens.map(item => [
-                    { stage: "embedding_rmsnorm", values: item.stage_values[0] },
-                    { stage: "attention_rmsnorm", values: item.stage_values[1] },
-                    { stage: "qkv", values: item.qkv_values },
-                    { stage: "causal_attention", values: item.attention_probabilities },
-                    { stage: "attention_residual", values: item.stage_values[2] },
-                    { stage: "mlp_rmsnorm", values: item.stage_values[3] },
-                    { stage: "mlp_hidden", values: item.stage_values[4] },
-                    { stage: "mlp_residual", values: item.stage_values[5] },
-                    { stage: "logits", values: item.logits },
-                    { stage: "softmax", values: item.probabilities },
-                    { stage: "target_loss", value: -Math.log(Math.max(item.target_probability, 1e-12)) }
-                ]),
-                next_logits: plainVector(prediction.logits),
+                last: traceTokens.at(-1),
                 next_probabilities: nextProbabilities,
-                group_stats: groupStats,
-                surfaces,
-                update_count: trainingStep,
-                input_text: name,
-                next_prediction: { token: top[0].token, probability: top[0].probability, top },
-                token_chars: tokenChars
+                group_stats: groupStats
             };
             trainingLog.push({
                 step: trainingStep, input_text: name, loss: loss.data, loss_after: lossAfter, group_stats: groupStats
@@ -1100,12 +1027,14 @@
                     {
                         type: "training-update",
                         token_count: traceTokens.length,
-                        stages: snapshot.operation_trace[0].map(operation => operation.stage),
+                        stages: [
+                            "embedding_rmsnorm", "attention_rmsnorm", "qkv", "causal_attention", "attention_residual",
+                            "mlp_rmsnorm", "mlp_hidden", "mlp_residual", "logits", "softmax", "target_loss"
+                        ],
                         included: [
                             "per-token activations, QKV, attention, logits, probabilities, and target loss",
                             "gradient and update RMS by parameter group",
-                            "block-mean weight and update surfaces",
-                            "post-update loss on the same name, next-token logits and probabilities",
+                            "post-update loss on the same name and next-token probabilities",
                             "loss and update size of every update in this session"
                         ],
                         omitted: [
@@ -1117,7 +1046,7 @@
                 ),
                 token_chars: tokenChars,
                 input_text: name,
-                next_prediction: snapshot.next_prediction,
+                next_prediction: { token: top[0].token, probability: top[0].probability, top },
                 snapshot,
                 history: trainingLog.slice(),
                 events: []
@@ -1140,8 +1069,8 @@
                 !Array.isArray(last.attention_probabilities) || !last.attention_probabilities.length ||
                 !last.attention_probabilities.every(layer =>
                     Array.isArray(layer) && layer.length > 0 && layer.every(vector)
-                ) || !snapshot.surfaces ||
-                !Object.values(snapshot.surfaces).every(surface => matrix(surface.weight) && matrix(surface.delta))) {
+                ) ||
+                !Object.values(snapshot.surfaces ?? {}).every(surface => matrix(surface.weight) && matrix(surface.delta))) {
                 throw new Error("JSON does not contain a compatible microGPT snapshot.");
             }
             const provenance = data.provenance === undefined ? snapshotProvenance(
@@ -1536,10 +1465,12 @@
             amountColor = mixer(colors.well, colors.strong);
         }
 
+        // Three digits are shown. Zeros after them would read as measured.
         function number(value) {
             const size = Number(Math.abs(value).toPrecision(3));
             if (size === 0) return "0";
-            if (size >= 100) return size.toFixed(0);
+            if (size >= 100) return Math.abs(value).toFixed(0);
+            if (size >= 1) return size.toPrecision(3);
             if (size >= 0.01) return size.toFixed(3);
             return size >= 0.0001 ? size.toFixed(5) : size.toExponential(1);
         }
@@ -1556,7 +1487,12 @@
         const matrixLabels = {
             wte: "letters in", wpe: "positions", "layer0.attn_wq": "query", "layer0.attn_wk": "key",
             "layer0.attn_wv": "value", "layer0.attn_wo": "attention out", "layer0.mlp_fc1": "MLP in",
-            "layer0.mlp_fc2": "MLP out", lm_head: "letters out"
+            "layer0.mlp_fc2": "MLP out", lm_head: "letters out",
+            // What the event detector watches besides the matrices.
+            "attention head 0": "head 1", "attention head 1": "head 2", "attention head 2": "head 3", "attention head 3": "head 4",
+            "activation stage 0": "embedding", "activation stage 1": "attention input", "activation stage 2": "after attention",
+            "activation stage 3": "MLP input", "activation stage 4": "hidden units", "activation stage 5": "after MLP",
+            "L0 Q:K": "query and key", "L0 Q:V": "query and value", "L0 K:V": "key and value"
         };
         const matrixLabel = name => matrixLabels[name] ?? name;
 
@@ -1598,21 +1534,6 @@
             const strip = operationStrips[stageNames[stage]] ?? operationStrips.qkv;
             const [stripLabel, stripValues, fixedScale] = letter.qkv && letter.logits && stage > 0 ? strip(letter) : ["", []];
             const stripX = narrow ? 18 : 176, stripY = h - 12, stripSpace = narrow ? 36 : 20;
-            if (stripValues.length) {
-                const cell = Math.min(9, (w - 18 - stripX) / stripValues.length), scale = fixedScale ?? Math.max(...stripValues.map(Math.abs), 1e-12);
-                text(ctx, stripLabel, 18, narrow ? stripY - 17 : stripY);
-                stripValues.forEach((value, index) => {
-                    ctx.fillStyle = signColor(value, scale);
-                    ctx.fillRect(stripX + index * cell, stripY - 6, Math.max(cell - 1, cell * 0.8), 12);
-                });
-                regions.push({
-                    x: stripX, y: stripY - 9, cellW: cell, cellH: 18, rows: 1, columns: stripValues.length,
-                    describe: (_, index) => {
-                        const vector = stripValues.length === 3 * attended.length ? ["query", "key", "value"][Math.floor(index / attended.length)] : stripLabel;
-                        return [signed(stripValues[index]), `${vector}, item ${vector === stripLabel ? index + 1 : index % attended.length + 1}`];
-                    }
-                });
-            }
             const footer = stripSpace + legend(ctx, backward ? [
                 { label: "a higher value here raises the loss", swatch: 8, paint: (x, y) => dot(ctx, x + 4, y, 4, colors.positive) },
                 { label: "a higher value here lowers the loss", swatch: 8, paint: (x, y) => dot(ctx, x + 4, y, 4, colors.negative) },
@@ -1630,10 +1551,8 @@
             const first = narrow ? 58 : 96, end = narrow ? w - 92 : w - 184;
             const xs = [0, 0.271, 0.543, 0.814, 1].map(share => first + (end - first) * share);
             const pitch = length => (bottom - top) / Math.max(1, length - 1);
-            const lettersInset = trace.letters.length > 8 ? Math.min(15, (bottom - top) / trace.letters.length * 0.46) : (bottom - top) * 0.08;
-            const lettersTop = top + lettersInset;
-            const letterPitch = (bottom - top - 2 * lettersInset) / Math.max(1, trace.letters.length - 1);
-            const at = (column, index) => column === 0 ? lettersTop + index * letterPitch
+            const letterPitch = (bottom - top) / trace.letters.length;
+            const at = (column, index) => column === 0 ? top + (index + 0.5) * letterPitch
                 : top + index * pitch([0, attended.length, hidden.length, output.length, choices][column]);
 
             const on = hidden.filter(value => value > 0).length;
@@ -1750,6 +1669,22 @@
                     return [percent(probabilities[token]), `next letter “${outputName(token)}”.${logit} ${strongest(3, token)}${actual}`];
                 }
             });
+            // Last, because the first step has no strip: the other groups keep their place in the order for the arrow keys.
+            if (stripValues.length) {
+                const cell = Math.min(9, (w - 18 - stripX) / stripValues.length), scale = fixedScale ?? Math.max(...stripValues.map(Math.abs), 1e-12);
+                text(ctx, stripLabel, 18, narrow ? stripY - 17 : stripY);
+                stripValues.forEach((value, index) => {
+                    ctx.fillStyle = signColor(value, scale);
+                    ctx.fillRect(stripX + index * cell, stripY - 6, Math.max(cell - 1, cell * 0.8), 12);
+                });
+                regions.push({
+                    x: stripX, y: stripY - 9, cellW: cell, cellH: 18, rows: 1, columns: stripValues.length,
+                    describe: (_, index) => {
+                        const vector = strip === operationStrips.qkv ? ["query", "key", "value"][Math.floor(index / attended.length)] : stripLabel;
+                        return [signed(stripValues[index]), `${vector}, item ${vector === stripLabel ? index + 1 : index % attended.length + 1}`];
+                    }
+                });
+            }
             return `Signal path for letter ${position + 1} of ${trace.letters.length}, after ${prefixText(trace, position)}, with the weights before the update.` +
                 (shown("mlp_hidden") ? ` ${on} of ${hidden.length} hidden units are on.` : "") +
                 (best >= 0 ? ` Best guess: ${outputName(best)}, ${percent(probabilities[best])}.` : "");
@@ -1767,7 +1702,7 @@
                 } }
             ], w, h);
             const columns = Math.min(2, heads), rows = Math.ceil(heads / columns), slotW = (w - 24) / columns, slotH = (h - footer - 4) / rows;
-            const cell = Math.min((slotW - 40) / size, (slotH - 42) / size), box = cell * size;
+            const cell = Math.min((slotW - 40) / size, (slotH - 42) / size);
             const everyColumn = Math.ceil(9 / cell), everyRow = Math.ceil(12 / cell);
             const available = trace.letters.map((letter, row) => letter.attention && (row < position || stage >= stageIndex.attention));
             for (let head = 0; head < heads; head++) {
@@ -1897,7 +1832,7 @@
             });
             const footer = legend(ctx, items, w, h);
 
-            const narrow = w < 560, inner = w - 36;
+            const narrow = w < 540, inner = w - 36;
             const layout = narrow
                 ? [["wte", "wpe", "lm_head"], ["layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv", "layer0.attn_wo"], ["layer0.mlp_fc1"], ["layer0.mlp_fc2"]]
                 : [["wte", "wpe", "layer0.attn_wq", "layer0.attn_wk", "layer0.attn_wv", "layer0.attn_wo", "lm_head"], ["layer0.mlp_fc1", "layer0.mlp_fc2"]];
@@ -2036,7 +1971,7 @@
                 const synthetic = payload.provenance?.source === "synthetic-demo";
                 const reason = measured.length ? "loss not computed yet at this step" : synthetic ? "Run an update to start the curve." : "Loss history is not in this snapshot.";
                 wrapText(ctx, reason, x1 - x0 - 8, { size: 13 }).forEach((part, index) =>
-                    text(ctx, part, (x0 + x1) / 2, Y(guess) + 24 + index * 17, { align: "center", size: 13 })
+                    text(ctx, part, (x0 + x1) / 2, Y(2.5) + index * 17, { align: "center", size: 13 })
                 );
             } else {
                 ctx.fillStyle = `${colors.muted}b0`;
@@ -2081,9 +2016,8 @@
                 const parts = wrapText(ctx, `Latest event: ${where}, update ${latest.step}, z ${Number(latest.robust_score || 0).toFixed(1)}`, w - 36);
                 parts.forEach((part, index) => text(ctx, part, 18, y + index * 15, { color: colors.ink }));
                 regions.push({
-                    x: 18, y: y - 8, cellW: (w - 36) / events.length, cellH: 16 * parts.length, rows: 1, columns: events.length,
-                    describe: (_, index) => [String(events[index].kind ?? "event").replaceAll("_", " "),
-                        `${matrixLabel(events[index].tensor ?? "")}, ${events[index].metric ?? ""}, update ${events[index].step}, z ${Number(events[index].robust_score || 0).toFixed(2)}`]
+                    x: 18, y: y - 8, cellW: w - 36, cellH: 16 * parts.length, rows: 1, columns: 1,
+                    describe: () => [where, `Update ${latest.step}, z ${Number(latest.robust_score || 0).toFixed(2)}: ${latest.source ?? ""}`]
                 });
                 y += 15 * parts.length + 5;
             }
@@ -2138,7 +2072,7 @@
             const reached = stage >= stageIndex.softmax ? position : position - 1;
             const values = trace.letters[reached]?.probabilities;
             if (!values) return { values: null, position, note: "the first softmax has not run yet" };
-            return { values, before: null, position: reached, target: trace.letters[reached].targetId, note: `old weights, after ${prefixText(trace, reached)}` };
+            return { values, before: null, position: reached, target: stage === stageIndex.softmax ? null : trace.letters[reached].targetId, note: `old weights, after ${prefixText(trace, reached)}` };
         }
 
         function drawPrediction(ctx, w, h, view, regions) {
@@ -2152,8 +2086,7 @@
             const mark = color => (x, y) => line(ctx, x + 1, y - 5, x + 1, y + 5, color, 1.6);
             const footer = legend(ctx, [
                 { label: `even odds ${percent(even)}`, swatch: 2, paint: mark(colors.edge) },
-                ...(compared ? [{ label: "before this update", swatch: 2, paint: mark(colors.ink) }] : []),
-                ...(Number.isInteger(target) ? [{ label: "● actual next letter" }] : [])
+                compared ? { label: "before this update", swatch: 2, paint: mark(colors.ink) } : { label: "● actual next letter" }
             ], w, h);
             const x0 = 48, x1 = w - 62, y0 = 20, rowH = (h - y0 - footer) / values.length, X = share => x0 + (x1 - x0) * share / scale;
             text(ctx, "0", x0, 9, { align: "center", size: 11 });
@@ -2216,7 +2149,7 @@
                 summary = message(blank.ctx, blank.width, blank.height, "This panel could not be drawn from this data.");
             }
             if (document.body.classList.contains("unmeasured")) summary = `${describePanelSource(payload)}. ${summary}`;
-            if (!player.playing && canvas.getAttribute("aria-label") !== summary) canvas.setAttribute("aria-label", summary);
+            if (!player.playing && !training && canvas.getAttribute("aria-label") !== summary) canvas.setAttribute("aria-label", summary);
         }
 
         // Draws the current state once. Nothing repaints on its own: replaying, training, resizing and new data ask for it.
@@ -2233,10 +2166,11 @@
         }
 
         // A message for the reader: seen in place of the step text until the next step, and spoken once.
+        // Screen readers speak only a changed text, so a repeated message gets a space at its end.
         let notice = null;
         function notify(value) {
             notice = value;
-            setText("training-message", value);
+            setText("training-message", element("training-message").textContent === value ? `${value}\u00a0` : value);
             schedulePaint();
         }
 
@@ -2434,12 +2368,11 @@
             const left = bounds.left + (region.x + cell.column * region.cellW) * unit, top = bounds.top + (region.y + cell.row * region.cellH) * unit;
             const width = region.cellW * unit, height = region.cellH * unit;
             cursor.hidden = tooltip.hidden = false;
-            Object.assign(cursor.style, { left: `${left - 2}px`, top: `${top - 2}px`, width: `${width + 4}px`, height: `${height + 4}px` });
+            Object.assign(cursor.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
             const x = point ? point.x : left + width / 2, y = point ? point.y : top + height / 2, gap = 14 * unit;
             const box = tooltip.getBoundingClientRect();
             tooltip.style.left = `${Math.max(4, x + gap + box.width > window.innerWidth ? x - gap - box.width : x + gap)}px`;
             tooltip.style.top = `${Math.max(4, y + gap + box.height > window.innerHeight ? y - gap - box.height : y + gap)}px`;
-            if (!point && !player.playing) setText("value-readout", `${value}. ${detail}`);
         }
         function refreshInspector() {
             if (!inspector.id) return;
@@ -2452,7 +2385,7 @@
             const cell = { index: 0, row: 0, column: 0, ...cursors[id] };
             cell.index = Math.min(cell.index, regions.length - 1);
             const region = regions[cell.index];
-            const enter = index => Object.assign(cell, { index: Math.min(regions.length - 1, Math.max(0, index)), row: 0, column: 0 });
+            const enter = index => { if (regions[index]) Object.assign(cell, { index, row: 0, column: 0 }); };
             const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[key];
             if (key === "Home") enter(0);
             else if (key === "End") enter(regions.length - 1);
@@ -2465,6 +2398,8 @@
             cell.column = Math.max(0, Math.min(cell.column, regions[cell.index].columns - 1));
             cursors[id] = cell;
             showInspector(id, cell);
+            // Spoken only when the reader moves, not when a replay or training changes the value under the cursor.
+            setText("value-readout", `${element("tooltip-value").textContent}. ${element("tooltip-detail").textContent}`);
         }
         panels.forEach(id => {
             const canvas = element(id);
@@ -2476,6 +2411,7 @@
             canvas.addEventListener("focus", () => { if (canvas.matches(":focus-visible")) moveCursor(id); });
             canvas.addEventListener("blur", hideInspector);
             canvas.addEventListener("keydown", event => {
+                if (event.altKey || event.ctrlKey || event.metaKey) return;
                 if (event.key === "Escape") hideInspector();
                 else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
                     event.preventDefault();
@@ -2495,9 +2431,14 @@
             const share = Math.min(0.999, (event.clientX - blocks[index].left) / blocks[index].width);
             return groups[index].start + Math.floor(share * groups[index].length);
         };
-        track.addEventListener("pointerdown", event => { track.setPointerCapture(event.pointerId); moveTo(frameUnder(event)); });
+        track.addEventListener("pointerdown", event => {
+            if (event.button) return;
+            track.setPointerCapture(event.pointerId);
+            moveTo(frameUnder(event));
+        });
         track.addEventListener("pointermove", event => { if (track.hasPointerCapture(event.pointerId)) moveTo(frameUnder(event)); });
         track.addEventListener("keydown", event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
             const jump = {
                 ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: letterStages.length, PageDown: -letterStages.length,
                 Home: -Infinity, End: Infinity
@@ -2581,7 +2522,7 @@
             if (training) return;
             try {
                 showPayload(attachTensors(trainInBrowser(element("name-input").value), browserTensors), { replay: true });
-                setText("training-message", `Trained on ${payload.input_text}.`);
+                setText("training-message", `Update ${payload.snapshot.step}: trained on ${payload.input_text}.`);
             } catch (error) {
                 if (player.playing) pause();
                 notify(`Not trained: ${error.message}`);

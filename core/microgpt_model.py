@@ -1,7 +1,6 @@
-"""Shared scalar-autograd GPT model used by the instrumented variants."""
+"""Shared scalar-autograd GPT model used by the Python tools."""
 
 import math
-import random
 
 
 class Value:
@@ -66,6 +65,7 @@ class Value:
                 topo.append(value)
 
         build_topo(self)
+        del build_topo  # It refers to itself, which would keep the whole graph alive until a garbage collection.
         self.grad = 1
         for value in reversed(topo):
             for child, local_grad in zip(value._children, value._local_grads):
@@ -89,7 +89,7 @@ def rmsnorm(values):
     return [value * scale for value in values]
 
 
-def initialize_parameters(vocab_size, rng=random, n_embd=16, n_layer=1, block_size=16):
+def initialize_parameters(vocab_size, rng, n_embd=16, n_layer=1, block_size=16):
     def matrix(rows, columns, std=0.08):
         return [
             [Value(rng.gauss(0, std)) for _ in range(columns)]
@@ -108,13 +108,7 @@ def initialize_parameters(vocab_size, rng=random, n_embd=16, n_layer=1, block_si
         state_dict[f"layer{layer}.attn_wo"] = matrix(n_embd, n_embd)
         state_dict[f"layer{layer}.mlp_fc1"] = matrix(4 * n_embd, n_embd)
         state_dict[f"layer{layer}.mlp_fc2"] = matrix(n_embd, 4 * n_embd)
-    params = [
-        parameter
-        for matrix_values in state_dict.values()
-        for row in matrix_values
-        for parameter in row
-    ]
-    return state_dict, params
+    return state_dict
 
 
 class MicroGPTModel:
@@ -136,10 +130,7 @@ class MicroGPTModel:
             for parameter in row
         ]
 
-    def gpt(self, token_id, pos_id, keys, values, observer=None, capture_detail="full"):
-        if capture_detail not in ("compact", "full"):
-            raise ValueError("capture_detail must be 'compact' or 'full'")
-
+    def gpt(self, token_id, pos_id, keys, values, observer=None):
         state_dict = self.state_dict
         x = [
             token_value + position_value
@@ -150,13 +141,12 @@ class MicroGPTModel:
         x = rmsnorm(x)
         activation_stages = [x] if observer is not None else None
         qkv_stages = [] if observer is not None else None
-        attention_logits_by_layer = [] if observer is not None else None
         attention_probabilities_by_layer = [] if observer is not None else None
 
         for layer in range(self.n_layer):
             residual = x
             x = rmsnorm(x)
-            if observer is not None and capture_detail == "full":
+            if observer is not None:
                 activation_stages.append(x)
             query = linear(x, state_dict[f"layer{layer}.attn_wq"])
             key = linear(x, state_dict[f"layer{layer}.attn_wk"])
@@ -167,7 +157,6 @@ class MicroGPTModel:
             values[layer].append(value)
 
             attention_output = []
-            layer_logits = []
             layer_probabilities = []
             for head in range(self.n_head):
                 start = head * self.head_dim
@@ -181,7 +170,6 @@ class MicroGPTModel:
                 ]
                 probabilities = softmax(logits)
                 if observer is not None:
-                    layer_logits.append(logits)
                     layer_probabilities.append(probabilities)
                 attention_output.extend(
                     sum(
@@ -191,20 +179,19 @@ class MicroGPTModel:
                     for index in range(self.head_dim)
                 )
             if observer is not None:
-                attention_logits_by_layer.append(layer_logits)
                 attention_probabilities_by_layer.append(layer_probabilities)
 
             x = linear(attention_output, state_dict[f"layer{layer}.attn_wo"])
             x = [attended + previous for attended, previous in zip(x, residual)]
-            if observer is not None and capture_detail == "full":
+            if observer is not None:
                 activation_stages.append(x)
             residual = x
             x = rmsnorm(x)
-            if observer is not None and capture_detail == "full":
+            if observer is not None:
                 activation_stages.append(x)
             x = linear(x, state_dict[f"layer{layer}.mlp_fc1"])
             x = [value.relu() for value in x]
-            if observer is not None and capture_detail == "full":
+            if observer is not None:
                 activation_stages.append(x)
             x = linear(x, state_dict[f"layer{layer}.mlp_fc2"])
             x = [updated + previous for updated, previous in zip(x, residual)]
@@ -219,7 +206,6 @@ class MicroGPTModel:
                 activation_stages,
                 qkv_stages,
                 logits,
-                attention_logits_by_layer,
                 attention_probabilities_by_layer,
             )
         return logits

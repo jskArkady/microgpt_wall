@@ -1,1 +1,1 @@
-"""Model, training, data collection and display code shared by the entry points."""
+"""Python model, training, data collection, event detection and the page's server."""
